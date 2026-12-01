@@ -15,7 +15,7 @@ procedure Test_Ufo_System is
    use type Ufo.Kilometers;
    use type Ufo.Celestial_Body_Type;
    
-   Default_Env : Ufo.Environment_State := (
+   Default_Env : constant Ufo.Environment_State := (
       Relative_Distance => 10,  -- 10 km from Earth
       Body_Type => Ufo.Earth,
       Atmospheric_Pressure => 1013.25,
@@ -86,7 +86,7 @@ procedure Test_Ufo_System is
    -- Test 6: Compensate_Wind fails with low hull integrity (SPARK pre-condition)
    procedure Test_Compensate_Wind_Low_Hull is
       State : Ufo.UAP_State := (False, 0, Ufo.Atmospheric_Cruise, 40, 0, 0, 0, 22, Default_Env, 0);
-      Wind_Speed : Ufo.Knots := 100;
+      Wind_Speed : constant Ufo.Knots := 100;
    begin
       Tests.Assert(State.Hull_Integrity <= 50, "Precondition: Hull_Integrity should be <= 50");
       
@@ -313,7 +313,7 @@ procedure Test_Ufo_System is
    -- Test 21: Calculate_Target_Speed for Interstellar in deep space (should be light speed)
    procedure Test_Calculate_Target_Speed_Interstellar is
       State : Ufo.UAP_State;
-      Space_Env : Ufo.Environment_State := (
+      Space_Env : constant Ufo.Environment_State := (
          Relative_Distance => 1_000_000,
          Body_Type => Ufo.Deep_Space,
          Atmospheric_Pressure => 0.0,
@@ -331,7 +331,7 @@ procedure Test_Ufo_System is
    -- Test 22: Calculate_Target_Speed with obstacle (should reduce speed)
    procedure Test_Calculate_Target_Speed_With_Obstacle is
       State : Ufo.UAP_State;
-      Space_Env : Ufo.Environment_State := (
+      Space_Env : constant Ufo.Environment_State := (
          Relative_Distance => 1_000_000,
          Body_Type => Ufo.Deep_Space,
          Atmospheric_Pressure => 0.0,
@@ -342,7 +342,7 @@ procedure Test_Ufo_System is
       State := (False, 0, Ufo.Interstellar, 100, 0, 0, 0, 22, Space_Env, 0);
       
       Ufo.Calculate_Target_Speed(State);
-      Tests.Assert(State.Target_Speed <= Ufo.Max_Achievable_Speed, 
+      Tests.Assert(State.Target_Speed < Ufo.Max_Achievable_Speed, 
                    "Target speed should be less than light speed with obstacle");
       Tests.Assert_Equal(State.Target_Speed, 1_000, 
                         "Target speed should be 1000 m/s for 500 km obstacle");
@@ -378,7 +378,7 @@ procedure Test_Ufo_System is
    -- Test 24: Adjust_To_Environment for Interstellar mode in deep space
    procedure Test_Adjust_To_Environment_Interstellar is
       State : Ufo.UAP_State;
-      Space_Env : Ufo.Environment_State := (
+      Space_Env : constant Ufo.Environment_State := (
          Relative_Distance => 1_000_000,
          Body_Type => Ufo.Deep_Space,
          Atmospheric_Pressure => 0.0,
@@ -414,7 +414,7 @@ procedure Test_Ufo_System is
    -- Test 25: Adjust_To_Environment for Atmospheric_Cruise with dense atmosphere
    procedure Test_Adjust_To_Environment_Atmospheric_Dense is
       State : Ufo.UAP_State;
-      Dense_Env : Ufo.Environment_State := (
+      Dense_Env : constant Ufo.Environment_State := (
          Relative_Distance => 5,
          Body_Type => Ufo.Earth,
          Atmospheric_Pressure => 1050.0,  -- High pressure (near sea level)
