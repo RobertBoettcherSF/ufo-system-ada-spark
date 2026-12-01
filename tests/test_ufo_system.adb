@@ -412,6 +412,9 @@ procedure Test_Ufo_System is
    end Test_Adjust_To_Environment_Interstellar;
    
    -- Test 25: Adjust_To_Environment for Atmospheric_Cruise with dense atmosphere
+   -- Documented rule (ufo_system.ads, Calculate_Target_Speed and Adjust_To_Environment):
+   -- in an atmosphere the speed limit is the body's escape velocity and the pilot may go
+   -- slower; pressure only limits altitude (dense > 500 hPa: at most 5 km).
    procedure Test_Adjust_To_Environment_Atmospheric_Dense is
       State : Ufo.UAP_State;
       Dense_Env : constant Ufo.Environment_State := (
@@ -427,22 +430,27 @@ procedure Test_Ufo_System is
          Current_Wind => 0,
          Mode => Ufo.Atmospheric_Cruise,
          Hull_Integrity => 100,
-         Current_Speed => 500,  -- Too fast for dense atmosphere
+         Current_Speed => 500,  -- below escape velocity: left as the pilot set it
          Current_Altitude => 20,  -- Too high for dense atmosphere
          Current_Heading => 0,
          Core_Temperature => 22,
          Environment => Dense_Env,
          Target_Speed => 0
       );
-      
+
       Ufo.Adjust_To_Environment(State);
-      
-      -- Dense atmosphere should limit speed and altitude
-      Tests.Assert(State.Current_Speed <= 150, "Dense atmosphere should limit speed to <= 150 m/s");
+
+      Tests.Assert_Equal(State.Current_Speed, 500,
+                         "Speed below escape velocity should be left unchanged");
       Tests.Assert(State.Current_Altitude <= 5, "Dense atmosphere should limit altitude to <= 5 km");
-      -- Temperature should be regulated
       Tests.Assert(State.Core_Temperature >= Ufo.Human_Min_Temp and State.Core_Temperature <= Ufo.Human_Max_Temp,
                    "Temperature should be in human comfort range");
+
+      -- Above escape velocity the speed is limited to escape velocity
+      State.Current_Speed := 20_000;
+      Ufo.Adjust_To_Environment(State);
+      Tests.Assert_Equal(State.Current_Speed, Ufo.Earth_Escape_Velocity,
+                         "Speed above escape velocity should be limited to Earth escape velocity");
    end Test_Adjust_To_Environment_Atmospheric_Dense;
    
    -- Test 26: Sequential operations with new features
