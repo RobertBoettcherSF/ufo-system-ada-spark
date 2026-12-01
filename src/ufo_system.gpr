@@ -7,7 +7,7 @@ library project Ufo_System_Lib is
    
    package Compiler is
       -- SPARK mode with all warnings and assertions enabled
-      for Default_Switches ("Ada") use ("-gnatwa", "-gnata", "-O2");
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnata", "-O2");
    end Compiler;
    
    package Prove is

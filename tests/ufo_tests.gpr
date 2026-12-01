@@ -9,6 +9,6 @@ project Ufo_Tests is
    for Main use ("run_tests");
    
    package Compiler is
-      for Default_Switches ("Ada") use ("-gnatwa", "-gnata");
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnata");
    end Compiler;
 end Ufo_Tests;
