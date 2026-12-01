@@ -1,3 +1,4 @@
+with Ada.Assertions;
 with Ufo_System;
 with Ufo_System_Tests;
 
@@ -6,6 +7,13 @@ procedure Test_Ufo_System is
    
    package Ufo renames Ufo_System;
    package Tests renames Ufo_System_Tests;
+
+   use type Ufo.Propulsion_Mode;
+   use type Ufo.Temperature_Celsius;
+   use type Ufo.Obstacle_State;
+   use type Ufo.Meters_Per_Second;
+   use type Ufo.Kilometers;
+   use type Ufo.Celestial_Body_Type;
    
    Default_Env : Ufo.Environment_State := (
       Relative_Distance => 10,  -- 10 km from Earth
@@ -82,13 +90,13 @@ procedure Test_Ufo_System is
    begin
       Tests.Assert(State.Hull_Integrity <= 50, "Precondition: Hull_Integrity should be <= 50");
       
-      -- This should raise Constraint_Error due to SPARK pre-condition
+      -- This should raise Assertion_Error (failed precondition, checked because of -gnata)
       begin
          Ufo.Compensate_Wind(State, Wind_Speed);
-         Tests.Assert(False, "Compensate_Wind should have raised Constraint_Error");
+         Tests.Assert(False, "Compensate_Wind should have raised Assertion_Error");
       exception
-         when Constraint_Error =>
-            Tests.Assert(True, "Compensate_Wind correctly raised Constraint_Error for low hull integrity");
+         when Ada.Assertions.Assertion_Error =>
+            Tests.Assert(True, "Compensate_Wind correctly raised Assertion_Error for low hull integrity");
       end;
    end Test_Compensate_Wind_Low_Hull;
    
@@ -283,13 +291,13 @@ procedure Test_Ufo_System is
    begin
       Tests.Assert(State.Core_Temperature <= Ufo.Human_Critical_Temp, "Precondition: Temperature should be <= 30C");
       
-      -- This should raise Constraint_Error due to SPARK pre-condition
+      -- This should raise Assertion_Error (failed precondition, checked because of -gnata)
       begin
          Ufo.Emergency_Cooling(State);
-         Tests.Assert(False, "Emergency_Cooling should have raised Constraint_Error");
+         Tests.Assert(False, "Emergency_Cooling should have raised Assertion_Error");
       exception
-         when Constraint_Error =>
-            Tests.Assert(True, "Emergency_Cooling correctly raised Constraint_Error for non-critical temperature");
+         when Ada.Assertions.Assertion_Error =>
+            Tests.Assert(True, "Emergency_Cooling correctly raised Assertion_Error for non-critical temperature");
       end;
    end Test_Emergency_Cooling_Not_Triggered;
    
@@ -487,7 +495,7 @@ procedure Test_Ufo_System is
          Ufo.Compensate_Wind(State, 10);
          Tests.Assert(False, "Should not be able to compensate wind with hull at 40");
       exception
-         when Constraint_Error =>
+         when Ada.Assertions.Assertion_Error =>
             Tests.Assert(True, "Correctly prevented wind compensation with low hull");
       end;
       
@@ -553,34 +561,34 @@ begin
    -- Register all test cases
    Tests.Initialize_Tests;
    
-   Tests.Register_Test("Initial State", Test_Initial_State'Access);
-   Tests.Register_Test("Engage Rotation", Test_Engage_Rotation'Access);
-   Tests.Register_Test("Compensate Wind", Test_Compensate_Wind'Access);
-   Tests.Register_Test("Compensate Wind Zero", Test_Compensate_Wind_Zero'Access);
-   Tests.Register_Test("Compensate Wind Max", Test_Compensate_Wind_Max'Access);
-   Tests.Register_Test("Compensate Wind Low Hull", Test_Compensate_Wind_Low_Hull'Access);
-   Tests.Register_Test("Propulsion Modes", Test_Propulsion_Modes'Access);
-   Tests.Register_Test("Hull Integrity Range", Test_Hull_Integrity_Range'Access);
-   Tests.Register_Test("Wind Speed Range", Test_Wind_Speed_Range'Access);
-   Tests.Register_Test("Set Speed", Test_Set_Speed'Access);
-   Tests.Register_Test("Set Altitude", Test_Set_Altitude'Access);
-   Tests.Register_Test("Set Heading", Test_Set_Heading'Access);
-   Tests.Register_Test("Set Temperature", Test_Set_Temperature'Access);
-   Tests.Register_Test("Set Environment", Test_Set_Environment'Access);
-   Tests.Register_Test("Set Obstacle", Test_Set_Obstacle'Access);
-   Tests.Register_Test("Regulate Temperature Low", Test_Regulate_Temperature_Low'Access);
-   Tests.Register_Test("Regulate Temperature High", Test_Regulate_Temperature_High'Access);
-   Tests.Register_Test("Emergency Cooling", Test_Emergency_Cooling'Access);
-   Tests.Register_Test("Emergency Cooling Not Triggered", Test_Emergency_Cooling_Not_Triggered'Access);
-   Tests.Register_Test("Calculate Target Speed Atmospheric", Test_Calculate_Target_Speed_Atmospheric'Access);
-   Tests.Register_Test("Calculate Target Speed Interstellar", Test_Calculate_Target_Speed_Interstellar'Access);
-   Tests.Register_Test("Calculate Target Speed With Obstacle", Test_Calculate_Target_Speed_With_Obstacle'Access);
-   Tests.Register_Test("Adjust Environment Hover", Test_Adjust_To_Environment_Hover'Access);
-   Tests.Register_Test("Adjust Environment Interstellar", Test_Adjust_To_Environment_Interstellar'Access);
-   Tests.Register_Test("Adjust Environment Atmospheric Dense", Test_Adjust_To_Environment_Atmospheric_Dense'Access);
-   Tests.Register_Test("Sequential Operations", Test_Sequential_Operations'Access);
-   Tests.Register_Test("Rotation Isolation", Test_Rotation_Isolation'Access);
-   Tests.Register_Test("Wind Compensation Isolation", Test_Wind_Compensation_Isolation'Access);
+   Tests.Register_Test("Initial State", Test_Initial_State'Unrestricted_Access);
+   Tests.Register_Test("Engage Rotation", Test_Engage_Rotation'Unrestricted_Access);
+   Tests.Register_Test("Compensate Wind", Test_Compensate_Wind'Unrestricted_Access);
+   Tests.Register_Test("Compensate Wind Zero", Test_Compensate_Wind_Zero'Unrestricted_Access);
+   Tests.Register_Test("Compensate Wind Max", Test_Compensate_Wind_Max'Unrestricted_Access);
+   Tests.Register_Test("Compensate Wind Low Hull", Test_Compensate_Wind_Low_Hull'Unrestricted_Access);
+   Tests.Register_Test("Propulsion Modes", Test_Propulsion_Modes'Unrestricted_Access);
+   Tests.Register_Test("Hull Integrity Range", Test_Hull_Integrity_Range'Unrestricted_Access);
+   Tests.Register_Test("Wind Speed Range", Test_Wind_Speed_Range'Unrestricted_Access);
+   Tests.Register_Test("Set Speed", Test_Set_Speed'Unrestricted_Access);
+   Tests.Register_Test("Set Altitude", Test_Set_Altitude'Unrestricted_Access);
+   Tests.Register_Test("Set Heading", Test_Set_Heading'Unrestricted_Access);
+   Tests.Register_Test("Set Temperature", Test_Set_Temperature'Unrestricted_Access);
+   Tests.Register_Test("Set Environment", Test_Set_Environment'Unrestricted_Access);
+   Tests.Register_Test("Set Obstacle", Test_Set_Obstacle'Unrestricted_Access);
+   Tests.Register_Test("Regulate Temperature Low", Test_Regulate_Temperature_Low'Unrestricted_Access);
+   Tests.Register_Test("Regulate Temperature High", Test_Regulate_Temperature_High'Unrestricted_Access);
+   Tests.Register_Test("Emergency Cooling", Test_Emergency_Cooling'Unrestricted_Access);
+   Tests.Register_Test("Emergency Cooling Not Triggered", Test_Emergency_Cooling_Not_Triggered'Unrestricted_Access);
+   Tests.Register_Test("Calculate Target Speed Atmospheric", Test_Calculate_Target_Speed_Atmospheric'Unrestricted_Access);
+   Tests.Register_Test("Calculate Target Speed Interstellar", Test_Calculate_Target_Speed_Interstellar'Unrestricted_Access);
+   Tests.Register_Test("Calculate Target Speed With Obstacle", Test_Calculate_Target_Speed_With_Obstacle'Unrestricted_Access);
+   Tests.Register_Test("Adjust Environment Hover", Test_Adjust_To_Environment_Hover'Unrestricted_Access);
+   Tests.Register_Test("Adjust Environment Interstellar", Test_Adjust_To_Environment_Interstellar'Unrestricted_Access);
+   Tests.Register_Test("Adjust Environment Atmospheric Dense", Test_Adjust_To_Environment_Atmospheric_Dense'Unrestricted_Access);
+   Tests.Register_Test("Sequential Operations", Test_Sequential_Operations'Unrestricted_Access);
+   Tests.Register_Test("Rotation Isolation", Test_Rotation_Isolation'Unrestricted_Access);
+   Tests.Register_Test("Wind Compensation Isolation", Test_Wind_Compensation_Isolation'Unrestricted_Access);
    
    -- Run all tests
    Tests.Run_All_Tests;

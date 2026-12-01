@@ -1,6 +1,8 @@
 -- Test suite specification for UFO System
 -- This file contains the test framework and test case declarations
 
+with Ufo_System;
+
 package Ufo_System_Tests is
 
    -- Test result type
@@ -18,7 +20,7 @@ package Ufo_System_Tests is
    end record;
    
    -- Register a test case
-   procedure Register_Test (Name : String; Case : Test_Case);
+   procedure Register_Test (Name : String; Test : Test_Case);
    
    -- Run all registered tests
    procedure Run_All_Tests;
@@ -30,7 +32,14 @@ package Ufo_System_Tests is
    procedure Assert (Condition : Boolean; Message : String);
    procedure Assert_Equal (Left, Right : Integer; Message : String);
    procedure Assert_Equal (Left, Right : Boolean; Message : String);
-   
+
+   --  Assert_Equal for the integer types of Ufo_System
+   procedure Assert_Equal (Left, Right : Ufo_System.Knots; Message : String);
+   procedure Assert_Equal (Left, Right : Ufo_System.Meters_Per_Second; Message : String);
+   procedure Assert_Equal (Left, Right : Ufo_System.Kilometers; Message : String);
+   procedure Assert_Equal (Left, Right : Ufo_System.Degrees; Message : String);
+   procedure Assert_Equal (Left, Right : Ufo_System.Temperature_Celsius; Message : String);
+
    -- Test initialization
    procedure Initialize_Tests;
 

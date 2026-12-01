@@ -14,7 +14,7 @@ project Ufo_System is
    -- Compiler options
    package Compiler is
       -- Enable all warnings
-      for Default_Switches ("Ada") use ("-gnatwa", "-gnata", "-O2");
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnata", "-O2");
    end Compiler;
    
    -- SPARK proof configuration
@@ -24,7 +24,7 @@ project Ufo_System is
    
    -- Test executable
    package Test is
-      for Default_Switches ("Ada") use ("-gnatwa", "-gnata");
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnata");
    end Test;
 
 end Ufo_System;

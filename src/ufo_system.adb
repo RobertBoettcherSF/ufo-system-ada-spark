@@ -249,7 +249,9 @@ package body Ufo_System with SPARK_Mode is
                   end if;
                else
                   -- No obstacles: work toward Max_Achievable_Speed (99.9% of light speed)
-                  Safe_Speed := Meters_Per_Second'Min(State.Current_Speed, State.Target_Speed);
+                  Safe_Speed := Meters_Per_Second'Max
+                    (Meters_Per_Second'Min(State.Current_Speed, State.Target_Speed),
+                     Min_Safe_Speed);
                end if;
                
                Safe_Altitude := Kilometers'Max(State.Current_Altitude, Deep_Space_Min_Altitude);

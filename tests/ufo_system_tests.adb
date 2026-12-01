@@ -1,4 +1,5 @@
 with Ada.Text_IO;
+with Ada.Exceptions;
 
 package body Ufo_System_Tests is
 
@@ -11,7 +12,7 @@ package body Ufo_System_Tests is
    type Test_Entry is record
       Name : String(1..100);
       Name_Length : Integer;
-      Case : Test_Case;
+      Test : Test_Case;
    end record;
    
    Test_Registry : array (1..Max_Tests) of Test_Entry;
@@ -27,13 +28,13 @@ package body Ufo_System_Tests is
    -- Last assertion result
    Last_Assertion_Passed : Boolean := True;
    
-   procedure Register_Test (Name : String; Case : Test_Case) is
+   procedure Register_Test (Name : String; Test : Test_Case) is
    begin
       if Test_Count < Max_Tests then
          Test_Count := Test_Count + 1;
          Test_Registry(Test_Count).Name_Length := Name'Length;
          Test_Registry(Test_Count).Name(1..Name'Length) := Name;
-         Test_Registry(Test_Count).Case := Case;
+         Test_Registry(Test_Count).Test := Test;
       else
          IO.Put_Line("ERROR: Maximum number of tests exceeded!");
       end if;
@@ -55,7 +56,7 @@ package body Ufo_System_Tests is
                 Test_Registry(I).Name(1..Test_Registry(I).Name_Length) & " ... ");
          
          begin
-            Test_Registry(I).Case.all;
+            Test_Registry(I).Test.all;
             
             if Last_Assertion_Passed then
                IO.Put_Line("PASS");
@@ -65,8 +66,9 @@ package body Ufo_System_Tests is
                Stats.Failed := Stats.Failed + 1;
             end if;
          exception
-            when others =>
-               IO.Put_Line("ERROR");
+            when E : others =>
+               IO.Put_Line("ERROR: " & Ada.Exceptions.Exception_Name (E)
+                           & " " & Ada.Exceptions.Exception_Message (E));
                Stats.Errors := Stats.Errors + 1;
          end;
          
@@ -118,6 +120,31 @@ package body Ufo_System_Tests is
       end if;
    end Assert_Equal;
    
+   procedure Assert_Equal (Left, Right : Ufo_System.Knots; Message : String) is
+   begin
+      Assert_Equal (Integer (Left), Integer (Right), Message);
+   end Assert_Equal;
+
+   procedure Assert_Equal (Left, Right : Ufo_System.Meters_Per_Second; Message : String) is
+   begin
+      Assert_Equal (Integer (Left), Integer (Right), Message);
+   end Assert_Equal;
+
+   procedure Assert_Equal (Left, Right : Ufo_System.Kilometers; Message : String) is
+   begin
+      Assert_Equal (Integer (Left), Integer (Right), Message);
+   end Assert_Equal;
+
+   procedure Assert_Equal (Left, Right : Ufo_System.Degrees; Message : String) is
+   begin
+      Assert_Equal (Integer (Left), Integer (Right), Message);
+   end Assert_Equal;
+
+   procedure Assert_Equal (Left, Right : Ufo_System.Temperature_Celsius; Message : String) is
+   begin
+      Assert_Equal (Integer (Left), Integer (Right), Message);
+   end Assert_Equal;
+
    procedure Initialize_Tests is
    begin
       Test_Count := 0;
