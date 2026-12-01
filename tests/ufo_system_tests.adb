@@ -21,10 +21,6 @@ package body Ufo_System_Tests is
    -- Current test statistics
    Stats : Test_Statistics := (0, 0, 0, 0);
    
-   -- Current test name (for error reporting)
-   Current_Test_Name : String(1..100);
-   Current_Test_Name_Length : Integer := 0;
-   
    -- Last assertion result
    Last_Assertion_Passed : Boolean := True;
    
@@ -48,8 +44,6 @@ package body Ufo_System_Tests is
       IO.New_Line;
       
       for I in 1..Test_Count loop
-         Current_Test_Name_Length := Test_Registry(I).Name_Length;
-         Current_Test_Name(1..Current_Test_Name_Length) := Test_Registry(I).Name(1..Current_Test_Name_Length);
          Stats.Total := Stats.Total + 1;
          
          IO.Put("Test " & Integer'Image(I) & ": " & 

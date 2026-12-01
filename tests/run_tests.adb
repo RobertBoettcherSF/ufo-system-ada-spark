@@ -1,5 +1,4 @@
 with Ada.Text_IO;
-with Ada.Command_Line;
 with Test_Ufo_System;
 
 procedure Run_Tests is
