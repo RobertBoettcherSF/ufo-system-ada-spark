@@ -10,6 +10,7 @@ with Ufo_Base.Trig;
 with Ufo_Kern.Sea;
 with Ufo_Kern.Motion;
 with Ufo_Kern.Crew;
+with Ufo_Kern.Shapes;
 with Ufo_Base.Crc32;
 with Ufo_Kern; use Ufo_Kern;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
@@ -219,6 +220,9 @@ procedure Kern_Tests is
       W.Slots (2).Ship.Rate_Target := (Rate'Last, -5, 0);
       W.Slots (2).Ship.Rate_Accel := (Rate_Delta'First, 1, Rate_Delta'Last);
       W.Slots (2).Ship.Shape := Hull_Shape'Last;
+      W.Slots (2).Ship.Radius := 4_000_000;
+      W.Slots (1).Ship.Shape := Sphere;
+      W.Slots (1).Ship.Radius := 30_000_000;
       W.Slots (2).Ship.Heading_X := 0;
       W.Slots (2).Ship.Heading_Y := -Q_One;
       W.Slots (2).Ship.Low_Observability := True;
@@ -329,6 +333,7 @@ procedure Kern_Tests is
       Decode (Data, W, St, Bad);
       Check (St = Bad_Value and then Bad = Index (1, F_Attitude), "an attitude that is not of unit length is refused");
       Refused_At (Index (1, F_Accel), 4_801, "an acceleration above Accel_Max of the Standard profile is refused");
+      Refused_At (Index (2, F_Radius), 4_000_001, "a radius that does not belong to a fixed-size shape is refused");
       Refused_At (Index (3, F_Shape), Hull_Shape'Pos (Hull_Shape'Last) + 1, "an unknown hull shape is refused");
       Refused_At (Index (1, F_Position) + 2, Sector_Top + 1, "a height above the sector top is refused");
       Refused_At (Index (1, F_Position) + 2, -Sea_Bound - 1, "a height below any sea is refused");
@@ -781,7 +786,7 @@ procedure Kern_Tests is
       Check (Sea_Ok, "it sits on the sea, bounces up at 5 m/s, loses 10 hull points, one event with the damage");
       Check (Quiet, "ticks without contact give no events");
       W := New_World (52, [1 => Human, others => Empty]);
-      W.Slots (1).Ship.Position.Z := Sector_Top - Craft_Radius - 100;
+      W.Slots (1).Ship.Position.Z := Sector_Top - Ufo_Kern.Shapes.Default_Radius - 100;
       W.Slots (1).Ship.Velocity := (0, 0, 60);
       W.Slots (1).Ship.Demand := (0, 0, 60);
       Step (W, No_Commands, E);
@@ -789,7 +794,7 @@ procedure Kern_Tests is
       Step (W, No_Commands, E);
       Check (Count_Events (E, Top_Contact) = 1 and then E.Count = 1 and then E.Items (1).Value = 0,
              "touching the top gives one event without damage");
-      Check (W.Slots (1).Ship.Position.Z = Sector_Top - Craft_Radius and then W.Slots (1).Ship.Velocity.Z = 0
+      Check (W.Slots (1).Ship.Position.Z = Sector_Top - Ufo_Kern.Shapes.Default_Radius and then W.Slots (1).Ship.Velocity.Z = 0
              and then W.Slots (1).Ship.Hull = 100, "the craft stays below the top, stops rising, no damage");
    end Test_Inv_Contact_Is_An_Event;
 
@@ -847,9 +852,9 @@ procedure Kern_Tests is
       Start ("Inv_Felt_Is_Proper_Acceleration");
       Steps (W, 1);
       C := W.Slots (1).Ship;
-      Check (Felt (C, Person_Middle) = (0, 0, G), "level and at rest the crew feels exactly g along the up axis");
+      Check (Felt (C, Person_Middle (C)) = (0, 0, G), "level and at rest the crew feels exactly g along the up axis");
       C.Hull_Accel := (4_800, 0, -1_000);
-      Check (Felt (C, Person_Middle) = (4_800 * 4_096, 0, G - 4_096_000),
+      Check (Felt (C, Person_Middle (C)) = (4_800 * 4_096, 0, G - 4_096_000),
              "a hull acceleration adds exactly, scaled to um/s**2");
       Step (W, [Cmd (1, Set_Rotation, 3_000_000, -1_700_000, 900_000)], E);
       for T in 1 .. 600 loop
@@ -858,7 +863,7 @@ procedure Kern_Tests is
             C := W.Slots (1).Ship;
             C.Rates := Zero_Rate;
             C.Rate_Accel := (0, 0, 0);
-            F := Felt (C, Person_Middle);
+            F := Felt (C, Person_Middle (C));
             declare
                Back : constant Speed_Vec := Ufo_Kern.Attitude.To_World (C.Attitude, (F.X, F.Y, F.Z));
             begin
@@ -873,15 +878,17 @@ procedure Kern_Tests is
    procedure Test_Inv_Felt_Rotation_Terms is
       use Ufo_Kern.Crew;
       C     : Craft := New_Craft (1);
-      Edge  : constant I64 := 3_872_983;
+      Hull  : constant Ufo_Kern.Shapes.Geometry := Ufo_Kern.Shapes.Geometry_Of (C.Shape, C.Radius);
+      Edge  : constant I64 := Hull.Deck_Half;
+      Deck_Drop : constant I64 := Hull.Deck_Drop;
       F, F2 : Felt_Vec;
    begin
       Start ("Inv_Felt_Rotation_Terms");
       C.Rates := (0, 0, 2**25);   --  2 rad/s about the up axis
-      Check (Felt (C, Person_Middle) = (0, 0, G), "no rotation term on the turn axis");
+      Check (Felt (C, Person_Middle (C)) = (0, 0, G), "no rotation term on the turn axis");
       F := Felt (C, (Edge, 0, -Deck_Drop));
       Check (abs (F.X + 4 * Edge) <= 4 and then F.Y = 0 and then F.Z = G,
-             "at the deck edge the centripetal term is w**2 r towards the axis (4 * 3.873 m/s**2)");
+             "at the deck edge the centripetal term is w**2 r towards the axis (4 * 1.15 m/s**2)");
       C.Rates := (0, 0, 2**26);
       F2 := Felt (C, (Edge, 0, -Deck_Drop));
       Check (abs (F2.X - 4 * F.X) <= 16, "twice the rate gives four times the term");
@@ -917,6 +924,52 @@ procedure Kern_Tests is
       Step (W, [Cmd (1, Set_Translation, 0, 60_000_000, 0)], E);
       Check (E.Items (1).Reason = None, "commands are still accepted above 9 g");
    end Test_Inv_Crew_Load_Never_Steers;
+
+   procedure Test_Inv_Shape_Data_Consistent is
+      use Ufo_Kern.Shapes;
+      Ok   : Boolean := True;
+      G    : Geometry;
+      D    : constant Geometry := Geometry_Of (Default_Shape, 1);
+      Radii : constant array (1 .. 3) of Radius_Range := [1_000_000, 4_000_000, 50_000_000];
+      W    : World := New_World (71, [Human, Human, Empty, Empty, Empty, Empty]);
+      E    : Event_List;
+   begin
+      Start ("Inv_Shape_Data_Consistent");
+      for K in Hull_Shape loop
+         for Radius of Radii loop
+            G := Geometry_Of (K, Radius);
+            Ok := Ok and then G.Kind = K
+              and then G.Half_X <= G.Enclosing and then G.Half_Y <= G.Enclosing and then G.Half_Z <= G.Enclosing
+              and then (if G.Deck = Square
+                        then Ufo_Base.Ints.Hypot3 (G.Half_X, G.Half_Y, G.Half_Z) <= G.Enclosing
+                             and then G.Deck_Half < G.Half_X and then G.Deck_Half < G.Half_Y
+                        else Ufo_Base.Ints.Hypot3 (G.Deck_Half, 0, G.Deck_Drop) < G.Enclosing)
+              and then G.Deck_Drop < G.Half_Z
+              and then (if G.Deck_Half > 0 then G.Head_Room >= Stand_Height)
+              and then G = Geometry_Of (K, Radius)
+              and then G.Damage_Zones >= 1;
+         end loop;
+      end loop;
+      Check (Ok, "every shape: enclosing radius covers the hull, deck inside, standing room needs 2.0 m");
+      Check (D.Kind = Cube_In_Sphere and then D.Enclosing = 2_165_064
+             and then (D.Enclosing - 1)**2 < 3 * 1_250_000**2 and then 3 * 1_250_000**2 <= D.Enclosing**2,
+             "the default cube of 2.5 m touches its sphere: radius 1.25 m * sqrt (3), rounded up");
+      Check (D.Head_Room = 2_300_000 and then D.Deck_Drop = 1_150_000 and then D.Deck_Half = 1_150_000
+             and then D.Head_Room - Person_Height = 430_000 and then Has_Standing_Room (D),
+             "inside 2.3 m: a 1.87 m crew member has 0.43 m above the head");
+      Check (not Has_Standing_Room (Geometry_Of (Sphere, 1_000_000)), "a 1 m sphere has no standing room");
+      Check (W.Slots (1).Ship.Shape = Cube_In_Sphere and then W.Slots (1).Ship.Radius = Default_Radius,
+             "new craft get the default hull");
+      Step (W, [Cmd (1, Set_Hull_Shape, Hull_Shape'Pos (Sphere), 30_000_000),
+                Cmd (2, Set_Hull_Shape, Hull_Shape'Pos (Flat_Square))], E);
+      Check (W.Slots (1).Ship.Radius = 30_000_000 and then W.Slots (2).Ship.Shape = Flat_Square
+             and then W.Slots (2).Ship.Radius = 63_710_282, "the shape is chosen before the first tick");
+      Check (Refuses (W, Cmd (1, Set_Hull_Shape, Hull_Shape'Pos (Cube)), Not_New_Game), "not after the first tick");
+      W := New_World (72, [1 => Human, others => Empty]);
+      Check (Refuses (W, Cmd (1, Set_Hull_Shape, Hull_Shape'Pos (Cube), 5), Out_Of_Range), "fixed shapes take no radius");
+      Check (Refuses (W, Cmd (1, Set_Hull_Shape, Hull_Shape'Pos (Sphere), 999_999), Out_Of_Range), "a sphere needs 1 m");
+      Check (Refuses (W, Cmd (1, Set_Hull_Shape, 9), Out_Of_Range), "unknown shape");
+   end Test_Inv_Shape_Data_Consistent;
 
    procedure Test_Performance_Profiles is
       W : World := New_World (41, [1 => Human, others => Empty]);
@@ -1061,5 +1114,6 @@ begin
    Test_Inv_Felt_Is_Proper_Acceleration;
    Test_Inv_Felt_Rotation_Terms;
    Test_Inv_Crew_Load_Never_Steers;
+   Test_Inv_Shape_Data_Consistent;
    Finish;
 end Kern_Tests;
