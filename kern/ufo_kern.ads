@@ -26,6 +26,11 @@ package Ufo_Kern with SPARK_Mode, Pure is
    --  Headwind of 120 knots (61.733 m/s) along -X, in um per tick.
    Default_Wind_X : constant := -964_583;
 
+   --  Vertical extent of the sector (M3): the sea below, a contact rule at
+   --  the top. Heights are measured from the mean sea level (Z = 0).
+   Sector_Top : constant := 150_000_000_000;   --  um (150 km), game parameter
+   Sea_Bound  : constant := 1_100_000;         --  um; |sea height| never exceeds this
+
    subtype Coord is I64 range -Position_Limit .. Position_Limit - 1;
    subtype Speed is I64 range -Velocity_Limit .. Velocity_Limit;
    subtype Rate is I64 range -Rate_Limit .. Rate_Limit;

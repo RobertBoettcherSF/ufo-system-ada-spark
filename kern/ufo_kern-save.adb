@@ -29,6 +29,13 @@ package body Ufo_Kern.Save with SPARK_Mode => Off is
          Put (Y);
          Put (Z);
       end Put3;
+
+      --  The next value written is field F of slot S (keeps the field
+      --  table in the specification honest).
+      procedure Field_Is (S : Slot_Index; F : Positive) is
+      begin
+         pragma Assert (N + 1 = Index (S, F));
+      end Field_Is;
    begin
       Put (Magic);
       Put (Format_Version);
@@ -41,25 +48,55 @@ package body Ufo_Kern.Save with SPARK_Mode => Off is
             L : Slot renames W.Slots (S);
             C : Craft renames L.Ship;
          begin
+            Field_Is (S, F_Kind);
             Put (Controller_Kind'Pos (L.Kind));
             Put (AI_Profile'Pos (L.Profile));
             Put (C.Radius);
+            Put (Hull_Shape'Pos (C.Shape));
+            Field_Is (S, F_Position);
             Put3 (C.Position.X, C.Position.Y, C.Position.Z);
             Put3 (C.Velocity.X, C.Velocity.Y, C.Velocity.Z);
+            Put3 (C.Accel_State.X, C.Accel_State.Y, C.Accel_State.Z);
             Put3 (C.Demand.X, C.Demand.Y, C.Demand.Z);
+            Put3 (C.Hull_Accel.X, C.Hull_Accel.Y, C.Hull_Accel.Z);
+            Field_Is (S, F_Attitude);
             Put (C.Attitude.W);
             Put3 (C.Attitude.X, C.Attitude.Y, C.Attitude.Z);
             Put3 (C.Rates.X, C.Rates.Y, C.Rates.Z);
+            Put3 (C.Rate_Target.X, C.Rate_Target.Y, C.Rate_Target.Z);
+            Put3 (C.Rate_Accel.X, C.Rate_Accel.Y, C.Rate_Accel.Z);
+            Field_Is (S, F_Hull);
             Put (C.Hull);
+            Put (Performance'Pos (C.Profile));
             Put (Flight_Mode'Pos (C.Mode));
             Put (B (C.Has_Destination));
             Put3 (C.Destination.X, C.Destination.Y, C.Destination.Z);
             Put (Destination_Kind'Pos (C.Dest_Kind));
             Put (Auto_Phase'Pos (C.Phase));
+            Field_Is (S, F_Test_Seed);
             Put (Ufo_Base.Ints.To_I64 (C.Test_Seed));
             Put (C.Test_Ticks);
             Put (C.Test_Samples);
             Put (B (C.Export_Ready));
+            Put (Ufo_Base.Ints.To_I64 (C.Prog_Rng));
+            Put (Manoeuvre_Kind'Pos (C.Man_Kind));
+            Put (C.Man_Step);
+            for P of C.Man_Par loop
+               Put (P);
+            end loop;
+            Field_Is (S, F_Leader);
+            Put (C.Leader);
+            Put (Corner'Pos (C.Place));
+            Put (Leader_Place'Pos (C.Leader_At));
+            Put (C.Spacing);
+            Put (C.Heading_X);
+            Put (C.Heading_Y);
+            Field_Is (S, F_Low_Obs);
+            Put (B (C.Low_Observability));
+            Put (C.Detection_Range);
+            for K in Sensor_Kind loop
+               Put (Sensor_Response'Pos (C.Sensors (K)));
+            end loop;
          end;
       end loop;
       pragma Assert (N = Value_Count);
@@ -120,6 +157,24 @@ package body Ufo_Kern.Save with SPARK_Mode => Off is
          C := V;
       end Take_Part;
 
+      procedure Take_Accel (C : out Accel) is
+      begin
+         Take (Accel'First, Accel'Last);
+         C := V;
+      end Take_Accel;
+
+      procedure Take_Delta_V (C : out Delta_V) is
+      begin
+         Take (Delta_V'First, Delta_V'Last);
+         C := V;
+      end Take_Delta_V;
+
+      procedure Take_Rate_Delta (C : out Rate_Delta) is
+      begin
+         Take (Rate_Delta'First, Rate_Delta'Last);
+         C := V;
+      end Take_Rate_Delta;
+
       procedure Take_Bool (C : out Boolean) is
       begin
          Take (0, 1);
@@ -163,34 +218,52 @@ package body Ufo_Kern.Save with SPARK_Mode => Off is
                L.Profile := AI_Profile'Val (V);
                Take (Radius_Range'First, Radius_Range'Last);
                C.Radius := V;
+               Take (0, Hull_Shape'Pos (Hull_Shape'Last));
+               C.Shape := Hull_Shape'Val (V);
                Take_Coord (C.Position.X);
                Take_Coord (C.Position.Y);
-               Take_Coord (C.Position.Z);
+               Take (-Sea_Bound, Sector_Top);
+               C.Position.Z := V;
                Take_Speed (C.Velocity.X);
                Take_Speed (C.Velocity.Y);
                Take_Speed (C.Velocity.Z);
+               Take_Accel (C.Accel_State.X);
+               Take_Accel (C.Accel_State.Y);
+               Take_Accel (C.Accel_State.Z);
                Take_Speed (C.Demand.X);
                Take_Speed (C.Demand.Y);
                Take_Speed (C.Demand.Z);
+               Take_Delta_V (C.Hull_Accel.X);
+               Take_Delta_V (C.Hull_Accel.Y);
+               Take_Delta_V (C.Hull_Accel.Z);
                Take_Part (C.Attitude.W);
                Take_Part (C.Attitude.X);
                Take_Part (C.Attitude.Y);
                Take_Part (C.Attitude.Z);
                if Status = Ok and then not Ufo_Kern.Attitude.Is_Unit (C.Attitude) then
                   Status := Bad_Value;
-                  Bad_Index := Idx - 4;   --  first attitude value of this slot
+                  Bad_Index := Index (S, F_Attitude);
                end if;
                Take_Rate (C.Rates.X);
                Take_Rate (C.Rates.Y);
                Take_Rate (C.Rates.Z);
+               Take_Rate (C.Rate_Target.X);
+               Take_Rate (C.Rate_Target.Y);
+               Take_Rate (C.Rate_Target.Z);
+               Take_Rate_Delta (C.Rate_Accel.X);
+               Take_Rate_Delta (C.Rate_Accel.Y);
+               Take_Rate_Delta (C.Rate_Accel.Z);
                Take (Hull_Range'First, Hull_Range'Last);
                C.Hull := V;
+               Take (0, Performance'Pos (Performance'Last));
+               C.Profile := Performance'Val (V);
                Take (0, Flight_Mode'Pos (Flight_Mode'Last));
                C.Mode := Flight_Mode'Val (V);
                Take_Bool (C.Has_Destination);
                Take_Coord (C.Destination.X);
                Take_Coord (C.Destination.Y);
-               Take_Coord (C.Destination.Z);
+               Take (0, Sector_Top);
+               C.Destination.Z := V;
                Take (0, Destination_Kind'Pos (Destination_Kind'Last));
                C.Dest_Kind := Destination_Kind'Val (V);
                Take (0, Auto_Phase'Pos (Auto_Phase'Last));
@@ -201,6 +274,48 @@ package body Ufo_Kern.Save with SPARK_Mode => Off is
                Take (Test_Count'First, Test_Count'Last);
                C.Test_Samples := V;
                Take_Bool (C.Export_Ready);
+               Take_Bits (C.Prog_Rng);
+               Take (0, Manoeuvre_Kind'Pos (Manoeuvre_Kind'Last));
+               C.Man_Kind := Manoeuvre_Kind'Val (V);
+               Take (Test_Count'First, Test_Count'Last);
+               C.Man_Step := V;
+               for P of C.Man_Par loop
+                  Take (Param'First, Param'Last);
+                  P := V;
+               end loop;
+               Take (Leader_Index'First, Leader_Index'Last);
+               C.Leader := V;
+               Take (0, Corner'Pos (Corner'Last));
+               C.Place := Corner'Val (V);
+               Take (0, Leader_Place'Pos (Leader_Place'Last));
+               C.Leader_At := Leader_Place'Val (V);
+               Take (Spacing_Range'First, Spacing_Range'Last);
+               C.Spacing := V;
+               if Status = Ok
+                 and then (C.Leader = I64 (S)
+                           or else (C.Leader = 0) /= (C.Place = No_Corner)
+                           or else (C.Leader = 0) /= (C.Spacing = 0)
+                           or else C.Spacing in 1 .. 999_999)
+               then
+                  Status := Bad_Value;
+                  Bad_Index := Index (S, F_Leader);
+               end if;
+               Take_Part (C.Heading_X);
+               Take_Part (C.Heading_Y);
+               if Status = Ok
+                 and then abs (C.Heading_X * C.Heading_X + C.Heading_Y * C.Heading_Y - Q_One * Q_One)
+                            > Ufo_Kern.Attitude.Norm_Tolerance
+               then
+                  Status := Bad_Value;
+                  Bad_Index := Index (S, F_Heading);
+               end if;
+               Take_Bool (C.Low_Observability);
+               Take (Detection_Distance'First, Detection_Distance'Last);
+               C.Detection_Range := V;
+               for K in Sensor_Kind loop
+                  Take (0, Sensor_Response'Pos (Sensor_Response'Last));
+                  C.Sensors (K) := Sensor_Response'Val (V);
+               end loop;
             end;
          end loop;
          pragma Assert (Idx = Value_Count + 1);
