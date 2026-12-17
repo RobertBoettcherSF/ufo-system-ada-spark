@@ -1,4 +1,5 @@
 with Ada.Assertions;
+with Ada.Exceptions;
 with Ufo_System;
 with Ufo_System_Tests;
 
@@ -565,6 +566,38 @@ procedure Test_Ufo_System is
       Tests.Assert_Equal(State.Current_Heading, 90, "Post: Current_Heading unchanged at 90");
    end Test_Wind_Compensation_Isolation;
 
+   -- Test 29: in vacuum there is no wind to compensate, so a non-zero request is
+   -- refused by the precondition (not by a failing postcondition, not silently).
+   procedure Test_Compensate_Wind_Vacuum is
+      Vacuum_Env : constant Ufo.Environment_State := (
+         Relative_Distance => 20_000,
+         Body_Type => Ufo.Deep_Space,
+         Atmospheric_Pressure => 0.0,
+         Has_Obstacle => Ufo.No_Obstacle,
+         Obstacle_Distance => 0
+      );
+      State : Ufo.UAP_State := (False, 0, Ufo.Atmospheric_Cruise, 100, 0, 0, 0, 22, Vacuum_Env, 0);
+      Prefix : constant String := "failed precondition";
+   begin
+      Ufo.Compensate_Wind (State, 0);
+      Tests.Assert_Equal (State.Current_Wind, 0, "Zero wind request in vacuum is accepted");
+      begin
+         Ufo.Compensate_Wind (State, 150);
+         Tests.Assert (False, "A wind request in vacuum must be refused");
+      exception
+         when E : Ada.Assertions.Assertion_Error =>
+            declare
+               Msg : constant String := Ada.Exceptions.Exception_Message (E);
+            begin
+               Tests.Assert
+                 (Msg'Length >= Prefix'Length
+                  and then Msg (Msg'First .. Msg'First + Prefix'Length - 1) = Prefix,
+                  "The refusal must come from the precondition, got: " & Msg);
+            end;
+      end;
+      Tests.Assert_Equal (State.Current_Wind, 0, "A refused request leaves the wind unchanged");
+   end Test_Compensate_Wind_Vacuum;
+
 begin
    -- Register all test cases
    Tests.Initialize_Tests;
@@ -597,6 +630,7 @@ begin
    Tests.Register_Test("Sequential Operations", Test_Sequential_Operations'Unrestricted_Access);
    Tests.Register_Test("Rotation Isolation", Test_Rotation_Isolation'Unrestricted_Access);
    Tests.Register_Test("Wind Compensation Isolation", Test_Wind_Compensation_Isolation'Unrestricted_Access);
+   Tests.Register_Test("Compensate Wind Vacuum", Test_Compensate_Wind_Vacuum'Unrestricted_Access);
    
    -- Run all tests
    Tests.Run_All_Tests;
