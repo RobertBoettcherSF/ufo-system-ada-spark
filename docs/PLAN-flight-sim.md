@@ -1,6 +1,6 @@
 # Plan: first-person UFO flight simulation (plain Ada to WASM)
 
-Status: plan and M1 approved by Robert 2026-12-17; section 10 (M2) waits for his Go. Commits stay local until Robert says push.
+Status: plan, M1 and M2 approved by Robert 2026-12-17. Commits stay local until Robert says push.
 Language: English. Working title: "UFO System" (repo name only; the title is cleared by Robert before any listing).
 
 ## 0. Goal and constraints in one page
@@ -84,6 +84,7 @@ Everything that changes the World is a Command (a fixed-size record: slot, tick,
 
 ### 2.3 Craft shape, sea, sky, low flight
 - The craft is a sphere first (Robert, 2026-12-17): one radius, stored in the Craft record in micrometres. Surface contact, craft-to-craft proximity and the hull model all use this sphere. The rendered hull and the cockpit window ring are drawn from the same radius.
+- Interior: a flat deck 1.0 m below the centre of the 4 m sphere. Reason: then every point of the deck (diameter about 7.75 m) has at least 2.0 m headroom, enough for a 1.87 m person standing upright plus 0.13 m margin, and about 3 m below the deck remain for machinery. The cockpit view is taken at eye height 1.75 m above the deck.
 - Archimedean solids are an optional later step: they change only the rendered hull and, if wanted, the split of the hull into damage zones (one zone per face). Collision stays on the enclosing sphere unless Robert decides otherwise.
 - Sea surface height is a pure function of (seed, x, y, tick) from layered integer sine terms. Clouds are a deck between two altitudes with a density function; above the deck the sky is clear.
 - Surface contact is a defined game rule, not a clamp: contact produces a Surface_Contact event, hull damage from the normal speed component, a reflected normal velocity with a fixed restitution, and a splash flag for the renderer. Hull reaching 0 is the Destroyed state (defined, serialisable); nothing keeps the hull at 1.
@@ -194,7 +195,9 @@ Goal: a kernel that holds the whole game state in integers, advances it in fixed
 - No exceptions in kernel interfaces: Decode and command validation return a status value (wasm cannot propagate exceptions).
 - AI slots: the kernel calls the AI inside Step for every AI slot, from the World alone. Only human commands are logged, sent over the network or stored with a save; a replay re-runs the AI and reaches the same hash. M2 ships one AI profile (Idle: hold station); Patrol and Follow come with M3.
 - Legacy code: kern/ is written fresh. The old package Ufo_System, the old terminal app and the old tests are removed in one commit at the end of M2, after the new headless tool covers the smoke run. Nothing of their rules is carried over (see docs/AUDIT-legacy.md).
-- Craft shape: sphere (2.3). The radius is an own tuned value in a data constant with a one-line reason.
+- Craft shape: sphere of 4 m radius (2.3), deck 1.0 m below the centre.
+- Translation commands give a velocity in the craft frame; it is turned into the ground frame when the command is applied, so a later rotation cannot change the path. In M2 the velocity follows the demand at once; the smooth velocity law comes in M3.
+- The local sector wraps around on all three axes in M2 (a torus of +-2**52 um); M3 replaces the vertical wrap by the sea surface and a ceiling rule.
 
 ### 10.2 Packages and files
 - base/ufo_base.ads (root), base/ufo_base-ints.ads/.adb: Floor_Div, Isqrt, Mul_Div with overflow preconditions.
@@ -207,7 +210,7 @@ Goal: a kernel that holds the whole game state in integers, advances it in fixed
 - kern/ufo_kern-attitude.ads/.adb: quaternion product, rotate a vector, integrate rates, re-normalise.
 - kern/ufo_kern-craft.ads: Craft record (sphere radius, position, velocity, demanded velocity, attitude, body rates, hull).
 - kern/ufo_kern-world.ads/.adb: World (version, tick, seed, rng state, wind vector, 6 slots), Slot (controller kind Empty, Human or AI; AI profile; Craft), New_World.
-- kern/ufo_kern-commands.ads/.adb: Command record and Validate (M2 kinds: Set_Translation, Set_Rotation, Hold_Station, Set_Slot_Controller, Noop).
+- kern/ufo_kern-commands.ads/.adb: Command record and Validate (M2 kinds: Set_Translation, Set_Rotation, Hold_Station, Set_Slot_Controller, Set_Destination, Toggle_Auto, Toggle_Flight_Test, Noop).
 - kern/ufo_kern-events.ads: bounded event list per step with a dropped counter (Refused with reason, Slot_Changed).
 - kern/ufo_kern-ai.ads/.adb: Decide (World, Slot) for the Idle profile.
 - kern/ufo_kern-step.ads/.adb: Step (World, Commands) -> World, Events.
@@ -218,7 +221,7 @@ Goal: a kernel that holds the whole game state in integers, advances it in fixed
 - docs/kern-vertraege.md: one row per INV: name, package, meaning, test.
 
 ### 10.3 Contracts introduced in M2 (each as -- INV: Name in a kern spec, a row in docs/kern-vertraege.md and a test Test_Inv_<Name>)
-Tick_Is_Exact, Command_Order, Roundtrip_Identity, Format_Version_Checked, Slot_Switch_Keeps_Craft, Interlock_Refuses_Cleanly, Attitude_Unit_Length, Rotation_Leaves_Trajectory, Replay_Same_Hash, Bounds_Hold. (No_Aero_Force, Velocity_Continuity and surface contact come with the flight model in M3; metric and energy contracts in M6.)
+Tick_Is_Exact, Command_Order, Roundtrip_Identity, Format_Version_Checked, Slot_Switch_Keeps_Craft, Interlock_Refuses_Cleanly, Attitude_Unit_Length, Rotation_Leaves_Trajectory, Replay_Same_Hash, Bounds_Hold, Seed_Reproduces_Run, Mode_Toggle_Returns_Manual. (No_Aero_Force, Velocity_Continuity and surface contact come with the flight model in M3; metric and energy contracts in M6.)
 
 ### 10.4 Order of work (each step: failing test committed first, then the code that makes it pass)
 1. inv_check with fixtures: a broken fixture must fail, a good one must pass. Wire it into run-tests.sh.
@@ -254,3 +257,25 @@ Source: the studio's ui-mockups repository (MIT, Robert's own, made before the c
 Notes:
 - Fonts: the mockups name commercial and system font families in their CSS (for example a named commercial display face). We depend on no named font: instrument text uses an own stroke glyph set drawn by the Ada draw lists, and page text uses the generic sans-serif family.
 - The Ada core of the mockups (package UIM.Ship) produces scripted demo values from a tick counter; it has no state, commands or saves. It is a reference for the "integers in small units, JS only draws" pattern only; nothing of it is reused in kern.
+
+## 12. Computer flight modes: Auto, Landing, Flight test (Robert, 2026-12-17)
+
+Every mode is part of the World and is switched only by commands, so it is deterministic, saved and replayed like everything else. While a computer mode flies the craft, manual translation and rotation commands are refused with the reason Computer_Has_Control (no silent mixing).
+
+- Auto: the player sets a destination (Set_Destination: position and whether it is in the air or on the surface), then Toggle_Auto. Toggle_Auto again returns to manual control at once. Without a destination Toggle_Auto is refused (No_Destination). First version: open ocean only. Flights over land need public map data later; its licence must be checked and recorded before any data is used.
+- Landing: a destination on the surface makes Auto end with an approach and landing phase (Auto_Phase: Cruise, Approach, Landing, Landed). Reason: such a craft is close to unflyable by hand near the ground.
+- Flight test ("Auto 2"): Toggle_Flight_Test starts an automatic test programme; the craft records telemetry at a fixed sample rate. Toggle_Flight_Test again stops and marks the record ready for export. Afterwards the telemetry is compared with what is physically possible and with what the crew would feel (acceleration felt inside versus outside, clock ratio and so on).
+- Seed: the World has an explicit seed (set when a game starts, saved, part of the hash). Auto guidance, the AI and the flight-test programme draw only from the World's generator, and the flight test stores its own test seed when it starts. Same seed and same human commands give the same hash (contract Seed_Reproduces_Run). The export header carries the seed.
+
+Milestones:
+- M2: modes, destination, Auto phase, flight-test state, seed and test seed in the World; commands, refusals and toggles on the command path; saved and hashed. While Auto is on, M2 holds the craft still (guidance is not built yet); the flight test counts samples but stores no data yet.
+- M3: Auto guidance over open ocean (cruise and approach) and the landing phase down to Landed on the surface; flight-test manoeuvre programme driven by the test seed; telemetry samples stored in the World (bounded buffer).
+- M5: cockpit buttons Auto, Flight test, destination entry on the map view.
+- M7: export of the flight-test record as a file (see 12.1), crew-load analysis display.
+- Later (after a licence check): public map data for flights over land.
+
+### 12.1 Export format for flight-test records
+
+The studio's neuralese toolkit (repository neuralese-ada, docs/FORMAT.md) defines the NLSE message format, version 1: header (magic NLSE, version, flags 0, 16-byte tag, layer, dim, steps), then per step one exponent (i16) and dim mantissas (i32, value = mantissa x 2^(E - 16)), then a CRC-32. It is made for latent vectors, not for telemetry, and has no seed field.
+
+Proposed mapping (needs Robert's decision): one NLSE step per telemetry sample; dim = number of telemetry channels (position, velocity, acceleration felt inside and outside, clock ratio, field stiffness, energy, heat, hull, and so on); tag = "ufo-flighttest" ; layer = channel-layout version; step 1 is a header step that carries the seed (split into four 16-bit parts), sample rate and channel count, so the format itself stays unchanged and the neuralese tools can read the file. Alternative: a new sibling format in the neuralese toolkit for telemetry with explicit seed and channel names. The writer is built in M7 after the decision.
