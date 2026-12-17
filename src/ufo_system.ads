@@ -124,18 +124,17 @@ package Ufo_System with SPARK_Mode is
      with Depends => (State => (State, Has_Obstacle, Distance)),
           Post    => State.Environment.Has_Obstacle = Has_Obstacle and State.Environment.Obstacle_Distance = Distance;
 
-   -- Temperature regulation: maintain human comfort range (18-25C)
-   -- If temperature is below 18C or above 25C, activate climate control
-   -- If temperature exceeds 30C (critical), initiate emergency cooling
+   -- Temperature regulation: one call is one control step (1 C towards the comfort
+   -- range 18-25 C, or 5 C by emergency cooling above 30 C). Never a jump to a limit.
    procedure Regulate_Temperature (State : in out UAP_State)
      with Depends => (State => State);
 
-   -- Emergency routine: Overheating detected - activate emergency cooling systems
-   -- Pre: Temperature must be above critical threshold (30C)
-   -- Post: Temperature is reduced toward safe range
+   -- Emergency cooling: removes exactly 5 C.
+   -- Pre: the temperature must be above the critical limit (30 C).
    procedure Emergency_Cooling (State : in out UAP_State)
      with Depends => (State => State),
-          Pre     => State.Core_Temperature > Human_Critical_Temp;
+          Pre     => State.Core_Temperature > Human_Critical_Temp,
+          Post    => State.Core_Temperature = State.Core_Temperature'Old - 5;
 
    -- Calculate target speed based on current mode and environment
    -- In atmosphere: target is escape velocity (can go lower but this is the goal)

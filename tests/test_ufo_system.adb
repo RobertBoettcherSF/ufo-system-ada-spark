@@ -533,7 +533,7 @@ procedure Test_Ufo_System is
       Tests.Assert(State.Core_Temperature > Ufo.Human_Max_Temp, "Temperature set above 25C");
       
       Ufo.Regulate_Temperature(State);
-      Tests.Assert_Equal(State.Core_Temperature, Ufo.Human_Max_Temp, "Temperature regulated to 25C");
+      Tests.Assert_Equal(State.Core_Temperature, 27, "One regulation step cools by 1C");
       
       -- Set critical temperature and trigger emergency cooling
       Ufo.Set_Temperature(State, 35);

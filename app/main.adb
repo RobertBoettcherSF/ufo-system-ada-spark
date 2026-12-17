@@ -180,9 +180,11 @@ procedure Main is
       Ufo_System.Set_Temperature(State, 28);
       Print_State(State);
       
-      -- Regulate temperature (should cool to 25C)
-      IO.Put_Line("Board computer regulating temperature...");
-      Ufo_System.Regulate_Temperature(State);
+      -- Regulate temperature: three control steps of 1 C bring 28C into the comfort range
+      IO.Put_Line("Board computer regulating temperature (3 control steps of 1C)...");
+      for Step in 1 .. 3 loop
+         Ufo_System.Regulate_Temperature(State);
+      end loop;
       Print_State(State);
       
       -- Simulate core overheating (35C - critical)
@@ -289,7 +291,7 @@ procedure Main is
                IO.Put_Line("  obstacle <on|off> <dist> - Set obstacle detection");
                IO.Put_Line("  calculate_target   - Calculate target speed for current mode");
                IO.Put_Line("  adjust             - Auto-adjust speed/altitude to environment");
-               IO.Put_Line("  regulate_temp      - Regulate temperature to human comfort range");
+               IO.Put_Line("  regulate_temp      - One temperature control step (1 C towards the comfort range)");
                IO.Put_Line("  emergency_cool     - Emergency cooling (requires temp > 30C)");
                IO.Put_Line("  damage <percent>   - Damage hull by percentage");
                IO.Put_Line("  repair <percent>   - Repair hull by percentage");

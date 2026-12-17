@@ -46,44 +46,28 @@ package body Ufo_System with SPARK_Mode is
       State.Environment.Obstacle_Distance := Distance;
    end Set_Obstacle;
 
-   -- Temperature regulation: maintain human comfort range (18-25C)
-   -- If temperature is too low, increase it toward minimum
-   -- If temperature is too high but not critical, decrease it toward maximum
-   -- If temperature is critically high, trigger emergency cooling
+   -- Temperature regulation: one call is one control step.
+   -- Below the comfort range the heating adds 1 C; above it (up to the critical
+   -- limit) the cooling removes 1 C; above the critical limit the emergency
+   -- cooling removes 5 C. Inside the comfort range nothing changes.
+   -- No step ever jumps to a limit: repeated calls approach the range.
    procedure Regulate_Temperature (State : in out UAP_State) is
    begin
-      -- If temperature is too low, increase it toward minimum
       if State.Core_Temperature < Human_Min_Temp then
-         State.Core_Temperature := Human_Min_Temp;
-         -- In real implementation: activate heating systems
-      
-      -- If temperature is too high but not critical, decrease it toward maximum
-      elsif State.Core_Temperature > Human_Max_Temp and State.Core_Temperature <= Human_Critical_Temp then
-         State.Core_Temperature := Human_Max_Temp;
-         -- In real implementation: activate enhanced cooling systems
-      
-      -- If temperature is critically high, trigger emergency cooling
+         State.Core_Temperature := State.Core_Temperature + 1;
       elsif State.Core_Temperature > Human_Critical_Temp then
-         Emergency_Cooling(State);
+         Emergency_Cooling (State);
+      elsif State.Core_Temperature > Human_Max_Temp then
+         State.Core_Temperature := State.Core_Temperature - 1;
       end if;
-      
-      -- Temperature is within safe range, no action needed
    end Regulate_Temperature;
 
-   -- Emergency cooling: when temperature exceeds critical threshold (30C)
-   -- Activates all cooling systems to protect human life
-   -- Reduces temperature toward safe range
+   -- Emergency cooling: removes exactly 5 C. Above the critical limit (30 C) the
+   -- result is always above the upper comfort limit (25 C), so no lower bound
+   -- is applied.
    procedure Emergency_Cooling (State : in out UAP_State) is
    begin
-      -- Activate emergency cooling systems
-      -- Reduce temperature by 5C (simulating cooling system effect)
-      -- In real implementation, this would also:
-      -- - Activate backup cooling systems
-      -- - Alert crew
-      -- - Redirect power to life support
-      if State.Core_Temperature > Human_Critical_Temp then
-         State.Core_Temperature := Temperature_Celsius'Max(Human_Max_Temp, State.Core_Temperature - 5);
-      end if;
+      State.Core_Temperature := State.Core_Temperature - 5;
    end Emergency_Cooling;
 
    -- Calculate target speed based on current mode and environment
