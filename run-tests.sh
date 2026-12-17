@@ -28,4 +28,5 @@ echo "tests ok"
 echo "demo ok"
 sh tests/cli_check.sh obj/native/main
 echo "cli ok"
+sh tools/check_docs.sh
 echo "smoke ok"
