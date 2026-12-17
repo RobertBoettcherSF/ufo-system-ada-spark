@@ -27,11 +27,13 @@ Both papers carry a notice that further dissemination of the photographs in them
 - Official event page (Congress.gov): https://www.congress.gov/event/118th-congress/house-event/116282
 - Official committee repository (House of Representatives): https://docs.house.gov/Committee/Calendar/ByEvent.aspx?EventID=116282
 - Official transcript (Congress.gov, PDF): https://www.congress.gov/118/meeting/house/116282/documents/HHRG-118-GO06-Transcript-20230726.pdf
+- Official printed hearing record (GovInfo, Serial No. 118-53): https://www.govinfo.gov/app/details/CHRG-118hhrg53022
+- The paper of section 2 was entered into this hearing record (without objection); the record's index of documents lists it by its title as a Defense Intelligence Reference Document (the document number does not appear in the record).
 - Use: only as a source of witness statements about how such objects were said to look and move. Every number taken from it is a witness estimate, kept apart from verified physics (docs/PLAN-flight-sim.md, section 13). No text, quote or figure from the hearing is in this repository.
 
 ## How the links were checked
 
-The links of sections 1 and 2 and the three links of section 3 were opened on 2026-12-17 with a web fetch tool and returned the documents with the numbers above. Plain command-line requests to the same hosts were answered with HTTP 403 (automated access is refused), so a browser is the way to open them.
+The links of sections 1 and 2 and the three links of section 3 were opened on 2026-12-17 with a web fetch tool and returned the documents with the numbers above. The GovInfo link of section 3 was opened on 2026-12-17 with a plain HTTP request and returned the record page (Serial No. 118-53); the entry of the section 2 paper was checked in the HTML text of that record on GovInfo. Plain command-line requests to the same hosts were answered with HTTP 403 (automated access is refused), so a browser is the way to open them.
 
 ## Licence status
 

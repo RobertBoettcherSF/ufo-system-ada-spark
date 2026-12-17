@@ -167,6 +167,7 @@ Accessibility: reduced motion lowers the glow, lens and shake effects; a larger-
   WebGL2 sea and sky and clouds, cockpit frame, primary instruments, desktop controls, music blip. Pinned link 2.
 - M6 Metric and warp subsystem
   K, g00, g11, clock ratio, effective mass, refractive index, bubble R, s, T, energy budget, interlocks, transit modes, hardening, blueshift glow, lens effect.
+  Optional witness-extreme vehicle profile (about 25 to 50 g, never the default) with crew load through the effective-mass model: open design item in section 14.
 - M7 Sensor cues
   Thermal polarity toggle, scan reticle versus lock box, range and closure, extra HUD polish.
 - M8 Slots, saves and replays in the UI
@@ -323,6 +324,7 @@ Derivation for claim h (arithmetic on a witness estimate, not a measurement):
 - Average speed: d / t = 97 000 m / 60 s = about 1 617 m/s, so at least about 1.6 km/s (about Mach 4.7 at sea level).
 - Smallest constant acceleration for a start from rest and a stop at the end: accelerate for t/2, then brake for t/2. Each half covers (1/2) a (t/2)^2, so d = a t^2 / 4 and a = 4 d / t^2 = 4 * 97 000 m / (60 s)^2 = about 107.8 m/s^2, about 11.0 g with g = 9.80665 m/s^2. The peak speed is a t / 2 = about 3.2 km/s.
 - If the time was shorter than 60 s, the acceleration grows with 1 / t^2. The result is a lower bound on the hull's coordinate acceleration.
+- Unit of the distance: the official hearing record and the witness's written statement give only "60 miles", with no unit, and "less than a minute". Rest to rest, a = 4 d / t^2 with t = 60 s gives at least 4 * 96 560.64 m / 3 600 s^2 = 107.3 m/s^2 = 10.9 g for statute miles (96.56 km) and 4 * 111 120 m / 3 600 s^2 = 123.5 m/s^2 = 12.6 g for nautical miles (111.12 km). So the witness scale is a lower bound of 10.9 to 12.6 g; the Test profile (about 12 g) stays as it is. A press quote of "at least 40 miles" (about 7 g with statute miles) conflicts with this and is not used.
 - Descent (claim e): the testimony gives no rate, so nothing is derived. The tracked heights (from above 24.4 km down to about 6.1 km) lie well inside the 150 km sector top.
 
 Verified physics used by the model: standard gravity is exactly 9.80665 m/s^2; the acceleration of a point at distance r from a rotation axis with angular speed w is w^2 * r (centripetal) and, with changing w, the extra term alpha x r; the speed of sound near sea level is about 340 m/s; a category 4 hurricane has sustained winds of roughly 113 to 136 knots, which fits the 120 knot default wind; the 100 km height is the usual convention for the edge of space. Human tolerance of sustained acceleration (a few g untrained, about 9 g for seconds for trained pilots with suits) is general aviation-medicine knowledge and is shown only as marker lines on the crew-load display, labelled as such.
@@ -476,3 +478,13 @@ All 27 new contracts exist as planned (39 in total, 49 kernel tests). Difference
 - ufo_cli gained the word craft (mode, phase, hull, position, velocity) for readable golden runs.
 - Golden runs (tests/fixtures/cli): flight (unchanged), autoland, flighttest (also compares the exported flight record after a save and load) and formation, each with a split twin that saves in the middle and loads into a fresh world. GNAT 12.3 and GNAT 14 give the same output.
 - Escort and companion craft (13.14) are not part of M3.
+
+## 14. M6 open design items (agreed by Robert, 2026-12-17)
+
+### 14.1 Optional witness-extreme vehicle profile
+
+- What: a third performance profile, Witness_Extreme, with a hull acceleration limit of about 25 to 50 g. It is an option the player has to choose and is clearly labelled as based on an informal estimate; Standard stays the default and Test (about 12 g, section 13.3) stays the profile backed by the hearing record.
+- Source of the numbers (arithmetic on a witness estimate, not a measurement): in an informal interview, outside the hearing record, the witness estimated the 60-mile jump of claim h at 30 to 40 seconds. Rest to rest, a = 4 d / t^2 gives 4 * 96 560.64 m / (40 s)^2 = 241.4 m/s^2 = 24.6 g (statute miles, 40 s) up to 4 * 111 120 m / (30 s)^2 = 493.9 m/s^2 = 50.4 g (nautical miles, 30 s). Because the estimate is not in the hearing record, this profile is never the default and never a constant of the model.
+- Crew load: the felt load (section 13.7) always shows the real load a human on board would feel. With the metric field off, the felt load equals the full rigid-craft load, so at 25 to 50 g the display shows far more than any human tolerance marker, and the record says so.
+- Effect of the metric field: the felt load may be lower only when the M6 field lowers the craft's effective (inertial) mass, and only through the documented model of section 2.4 (effective inertial mass = rest mass times g00, with g00 = 1/K). The reduction is computed from g00 and the coupling rule that M6 decides for 13.7 (does the field act on every piece of matter inside equally?). It is never a clamp, a cap on the display or a separate fudge factor. If M6 decides that a lower effective mass does not reduce the felt load, the profile still flies and the crew load shows the full value.
+- Test idea (written first and committed red, as for every contract): with the field off (K = 1 000 000 ppm), a flight-test manoeuvre in Witness_Extreme gives a felt load equal to the full rigid-craft load, sample by sample; with the field on, the felt load changes only through the effective-mass term derived from g00, and recomputing it from the recorded K reproduces it exactly. Selecting the profile while Auto or Flight_Test flies is refused like any Set_Performance.
