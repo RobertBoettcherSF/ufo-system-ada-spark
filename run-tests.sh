@@ -12,6 +12,15 @@ FLAGS="-gnat2022 -gnata -gnatwa -gnatwe -O1"
 build() { # build <main source> <output name>
   "$GM" -q $FLAGS -D obj/native -Isrc -Iapp -Itests "$1" -o "obj/native/$2" -bargs -static -largs -static
 }
+# Contract check tool (INV comments, contract document, tests; both directions).
+build tools/inv_check.adb inv_check
+./obj/native/inv_check tests/fixtures/inv/good/kern tests/fixtures/inv/good/kern-vertraege.md tests/fixtures/inv/good/tests > obj/native/inv-good.log 2>&1 || { cat obj/native/inv-good.log; echo "inv_check refused the good fixture" >&2; exit 1; }
+if ./obj/native/inv_check tests/fixtures/inv/bad/kern tests/fixtures/inv/bad/kern-vertraege.md tests/fixtures/inv/bad/tests > obj/native/inv-bad.log 2>&1; then
+  echo "inv_check accepted the broken fixture" >&2; exit 1
+fi
+sed 's/^inv: [^ ]*: //' obj/native/inv-bad.log | grep -v '^inv check failed' > obj/native/inv-bad.txt
+cmp -s obj/native/inv-bad.txt tests/fixtures/inv/bad.expect || { diff tests/fixtures/inv/bad.expect obj/native/inv-bad.txt >&2; echo "inv_check messages differ from the fixture" >&2; exit 1; }
+echo "inv tool ok: good fixture passes, broken fixture gives the expected 5 errors"
 build tests/run_tests.adb run_tests
 echo "build ok: tests (0 warnings)"
 build tests/verdict_probe.adb verdict_probe
