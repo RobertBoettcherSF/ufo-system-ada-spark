@@ -12,6 +12,8 @@ with Ufo_Kern.Motion;
 with Ufo_Kern.Crew;
 with Ufo_Kern.Shapes;
 with Ufo_Kern.Guidance;
+with Ufo_Kern.Manoeuvres;
+with Ufo_Kern.Formation;
 with Ufo_Base.Crc32;
 with Ufo_Kern; use Ufo_Kern;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
@@ -233,6 +235,7 @@ procedure Kern_Tests is
       W.Slots (4).Ship.Place := Rear;
       W.Slots (4).Ship.Leader_At := At_Front;
       W.Slots (4).Ship.Spacing := Spacing_Range'Last;
+      W.Slots (6).Profile := Follow;
       return W;
    end Busy_World;
 
@@ -335,6 +338,7 @@ procedure Kern_Tests is
       Check (St = Bad_Value and then Bad = Index (1, F_Attitude), "an attitude that is not of unit length is refused");
       Refused_At (Index (1, F_Accel), 4_801, "an acceleration above Accel_Max of the Standard profile is refused");
       Refused_At (Index (2, F_Radius), 4_000_001, "a radius that does not belong to a fixed-size shape is refused");
+      Refused_At (Index (6, F_Man_Kind), 0, "a flight test without a manoeuvre is refused");
       Refused_At (Index (3, F_Shape), Hull_Shape'Pos (Hull_Shape'Last) + 1, "an unknown hull shape is refused");
       Refused_At (Index (1, F_Position) + 2, Sector_Top + 1, "a height above the sector top is refused");
       Refused_At (Index (1, F_Position) + 2, -Sea_Bound - 1, "a height below any sea is refused");
@@ -818,8 +822,7 @@ procedure Kern_Tests is
       W.Slots (1).Ship.Demand := (100, 0, -3_125_000);
       W.Slots (1).Ship.Rates := (1_000, 0, 0);
       W.Slots (1).Ship.Rate_Target := (1_000, 0, 0);
-      W.Slots (1).Ship.Mode := Flight_Test;
-      Step (W, No_Commands, E);
+      Step (W, [Cmd (1, Toggle_Flight_Test)], E);
       Crash := W.Slots (1).Ship;
       Check (Is_Destroyed (Crash) and then Count_Events (E, Craft_Destroyed) = 1
              and then Count_Events (E, Surface_Contact) = 1, "a crash at 200 m/s destroys the craft, with two events");
@@ -1143,6 +1146,250 @@ procedure Kern_Tests is
       Check (Disturbance_Of (7, 0, 5) /= Disturbance_Of (7, 0, 400), "the patch flickers with the ticks");
    end Test_Inv_Disturbance_Is_Pure;
 
+   --  One tick of a lone craft outside a world (no sea, no wrap): programme,
+   --  rotation, translation, way.
+   procedure Fly_Alone (C : in out Craft) is
+   begin
+      Ufo_Kern.Manoeuvres.Fly (C);
+      Ufo_Kern.Motion.Rotate (C);
+      Ufo_Kern.Motion.Translate (C);
+      C.Position := (C.Position.X + C.Velocity.X, C.Position.Y + C.Velocity.Y, C.Position.Z + C.Velocity.Z);
+   end Fly_Alone;
+
+   type Kind_Log is array (1 .. 24) of Manoeuvre_Kind;
+   type Par_Log is array (1 .. 24) of Param_Array;
+
+   --  Flies a lone craft through 24 manoeuvres and logs them; Ends tells
+   --  whether every change came at rest, after the full main part, with step 0.
+   procedure Programme (C : in out Craft; Kinds : out Kind_Log; Pars : out Par_Log; Ends : out Boolean) is
+      N     : Positive := 1;
+      Ticks : Natural := 0;
+      Since : I64 := 0;
+   begin
+      Ends := True;
+      Kinds := [others => None];
+      Pars := [others => [others => 0]];
+      Kinds (1) := C.Man_Kind;
+      Pars (1) := C.Man_Par;
+      while N < Kinds'Last and then Ticks < 400_000 loop
+         declare
+            Old : constant Craft := C;
+         begin
+            Fly_Alone (C);
+            Ticks := Ticks + 1;
+            Since := Since + 1;
+            if C.Man_Kind /= Old.Man_Kind or else C.Man_Par /= Old.Man_Par then
+               Ends := Ends and then Old.Velocity = Zero_Speed and then Old.Accel_State = (0, 0, 0)
+                 and then Old.Rates = Zero_Rate and then C.Man_Step = 0
+                 and then Since > Ufo_Kern.Manoeuvres.Main_Length (Old.Man_Par)
+                 and then Old.Man_Step >= Ufo_Kern.Manoeuvres.Main_Length (Old.Man_Par);
+               Since := 0;
+               N := N + 1;
+               Kinds (N) := C.Man_Kind;
+               Pars (N) := C.Man_Par;
+            end if;
+         end;
+      end loop;
+      Ends := Ends and then N = Kinds'Last;
+   end Programme;
+
+   procedure Test_Inv_Programme_From_Seed is
+      A      : Craft := New_Craft (1);
+      B      : Craft := New_Craft (5);
+      KA, KB : Kind_Log;
+      PA, PB : Par_Log;
+      EA, EB : Boolean;
+      Seen   : array (Manoeuvre_Kind) of Boolean := [others => False];
+      Fresh  : Boolean := True;
+   begin
+      Start ("Inv_Programme_From_Seed");
+      A.Prog_Rng := 16#0BAD_CAFE_1234#;
+      B.Prog_Rng := 16#0BAD_CAFE_1234#;
+      B.Profile := Test_Profile;
+      B.Position := (-77_000_000, 5, 900_000_000);
+      Ufo_Kern.Manoeuvres.Start (A);
+      Ufo_Kern.Manoeuvres.Start (B);
+      Programme (A, KA, PA, EA);
+      Programme (B, KB, PB, EB);
+      Check (KA = KB and then PA = PB, "same test seed: same manoeuvres and parameters, in another slot, place and profile");
+      for I in KA'Range loop
+         Seen (KA (I)) := True;
+         if I > 1 then
+            Fresh := Fresh and then KA (I) /= KA (I - 1);
+         end if;
+      end loop;
+      Check (Fresh, "the same kind never comes twice in a row");
+      Check ((for all K in Manoeuvre_Kind => (if Seen (K) then K /= None))
+             and then (for some K in Hover_Dart .. Speed_Match => Seen (K) and then K /= KA (1)),
+             "the programme mixes the kinds and never shows None");
+      B := New_Craft (1);
+      B.Prog_Rng := 16#0BAD_CAFE_1235#;
+      Ufo_Kern.Manoeuvres.Start (B);
+      Programme (B, KB, PB, EB);
+      Check (PA /= PB, "another seed gives another programme");
+   end Test_Inv_Programme_From_Seed;
+
+   procedure Test_Inv_Manoeuvre_Ends_Defined is
+      K    : Kind_Log;
+      P    : Par_Log;
+      Ends : Boolean;
+      Ok   : Boolean := True;
+   begin
+      Start ("Inv_Manoeuvre_Ends_Defined");
+      for Prof in Performance loop
+         for Seed in U64 range 1 .. 3 loop
+            declare
+               C : Craft := New_Craft (1);
+            begin
+               C.Profile := Prof;
+               C.Prog_Rng := Seed * 7_919;
+               Ufo_Kern.Manoeuvres.Start (C);
+               Programme (C, K, P, Ends);
+               Ok := Ok and then Ends;
+            end;
+         end loop;
+      end loop;
+      Check (Ok, "every manoeuvre runs its full main part, then the next starts at rest with step 0");
+   end Test_Inv_Manoeuvre_Ends_Defined;
+
+   procedure Test_Inv_Spin_And_Rocking_Leave_Trajectory is
+      use Ufo_Kern.Manoeuvres;
+      Par  : constant Param_Array := [40_000, 3, 12_345, 60_000];
+      Same : Boolean := True;
+      Turn : Boolean := True;
+   begin
+      Start ("Inv_Spin_And_Rocking_Leave_Trajectory");
+      for K in Manoeuvre_Kind range Rocking .. Axial_Spin loop
+         for Prof in Performance loop
+            declare
+               A : Craft := New_Craft (1);
+               B : Craft := New_Craft (1);
+               P : Plan;
+            begin
+               A.Profile := Prof;
+               B.Profile := Prof;
+               for S in 0 .. Main_Length (Par) - 1 loop
+                  P := Plan_Of (K, Par, S, Prof);
+                  A.Demand := P.Demand;
+                  A.Rate_Target := P.Rate_Target;
+                  B.Demand := P.Demand;
+                  Ufo_Kern.Motion.Rotate (A);
+                  Ufo_Kern.Motion.Translate (A);
+                  A.Position := (A.Position.X + A.Velocity.X, A.Position.Y + A.Velocity.Y, A.Position.Z + A.Velocity.Z);
+                  Ufo_Kern.Motion.Rotate (B);
+                  Ufo_Kern.Motion.Translate (B);
+                  B.Position := (B.Position.X + B.Velocity.X, B.Position.Y + B.Velocity.Y, B.Position.Z + B.Velocity.Z);
+                  Same := Same and then A.Position = B.Position and then A.Velocity = B.Velocity;
+               end loop;
+               Turn := Turn and then A.Attitude /= B.Attitude and then A.Velocity /= Zero_Speed;
+            end;
+         end loop;
+      end loop;
+      Check (Same, "with or without the turn rates: the same positions and velocities at every tick");
+      Check (Turn, "but the attitude differs, while the craft travels");
+   end Test_Inv_Spin_And_Rocking_Leave_Trajectory;
+
+   procedure Test_Inv_Formation_Holds is
+      W     : World := New_World (95, [Human, Human, Human, Human, Empty, Empty]);
+      E     : Event_List;
+      Space : constant I64 := 50_000_000;
+      Near  : Boolean := True;
+      Even  : Boolean := True;
+      Steady : Natural := 0;
+      function Gap (A, B : Slot_Index) return I64 is
+        (Ufo_Base.Ints.Hypot3 (W.Slots (A).Ship.Position.X - W.Slots (B).Ship.Position.X,
+                               W.Slots (A).Ship.Position.Y - W.Slots (B).Ship.Position.Y,
+                               W.Slots (A).Ship.Position.Z - W.Slots (B).Ship.Position.Z));
+   begin
+      Start ("Inv_Formation_Holds");
+      Check (Refuses (W, Cmd (2, Set_Formation, 2, 2, 0, Space), Bad_Formation), "a craft cannot follow itself");
+      Check (Refuses (W, Cmd (2, Set_Formation, 5, 2, 0, Space), Bad_Formation), "the leader slot must be occupied");
+      Check (Refuses (W, Cmd (2, Set_Formation, 1, 1, 1, Space), Bad_Formation), "the front corner is the leader's");
+      Check (Refuses (W, Cmd (2, Set_Formation, 1, 5, 0, Space), Out_Of_Range), "unknown corner");
+      Check (Refuses (W, Cmd (2, Set_Formation, 1, 2, 0, 999_999), Out_Of_Range), "spacing below 1 m");
+      Step (W, [Cmd (2, Set_Formation, 1, 2, 0, Space), Cmd (3, Set_Formation, 1, 3, 0, Space),
+                Cmd (4, Set_Formation, 1, 4, 0, Space)], E);
+      Check (W.Slots (4).Ship.Leader = 1 and then W.Slots (4).Ship.Place = Rear, "three followers join");
+      Check (Refuses (W, Cmd (1, Set_Formation, 2, 1, 0, Space), Bad_Formation), "a leader with followers cannot follow");
+      Check (Refuses (W, Cmd (2, Set_Formation, 3, 1, 0, Space), Bad_Formation), "no chains: the leader follows someone");
+      Check (Refuses (W, Cmd (2, Set_Formation, 1, 3, 0, Space), Bad_Formation), "a corner is taken");
+      Check (Refuses (W, Cmd (2, Set_Formation, 1, 1, 0, Space + 1), Bad_Formation), "one spacing per formation");
+      Check (Validate (W, Cmd (2, Set_Formation, 0), From_AI) = Wrong_Controller, "only the host sets formations");
+      Step (W, [Cmd (1, Set_Destination, 40_000_000_000, 3_000_000_000, 600_000_000, 0), Cmd (1, Toggle_Auto),
+                Cmd (2, Toggle_Auto), Cmd (3, Toggle_Auto), Cmd (4, Toggle_Auto)], E);
+      for T in 1 .. 4_000 loop
+         Steps (W, 1);
+         if T > 2_500 and then W.Slots (1).Ship.Phase = Cruise then
+            Steady := Steady + 1;
+            for F in Slot_Index range 2 .. 4 loop
+               declare
+                  P : constant Position_Vec := Ufo_Kern.Formation.Place_Of (W.Slots (1).Ship, W.Slots (F).Ship);
+               begin
+                  Near := Near and then Ufo_Base.Ints.Hypot3 (P.X - W.Slots (F).Ship.Position.X,
+                                                               P.Y - W.Slots (F).Ship.Position.Y,
+                                                               P.Z - W.Slots (F).Ship.Position.Z) <= 1_000_000;
+               end;
+            end loop;
+            Even := Even and then abs (Gap (2, 4) - Gap (3, 4)) <= 2_000_000
+              and then abs (Gap (1, 2) - Gap (1, 4)) <= 2_000_000 and then abs (Gap (1, 3) - Space) <= 2_000_000;
+         end if;
+      end loop;
+      Check (Steady > 1_000, "the leader cruises steadily");
+      Check (Near, "in steady flight every follower sits on its corner within 1 m");
+      Check (Even, "distances to the centre and between neighbours are equal within 2 m");
+      Step (W, [Cmd (1, Set_Slot_Controller, 0)], E);
+      Check (W.Slots (2).Ship.Leader = 0 and then W.Slots (4).Ship.Place = No_Corner,
+             "when the leader leaves, the followers leave the formation");
+   end Test_Inv_Formation_Holds;
+
+   procedure Test_AI_Profiles is
+      W : World := New_World (97, [Human, AI, AI, Empty, Empty, Empty]);
+      E : Event_List;
+   begin
+      Start ("AI_Profiles");
+      Check (Refuses (W, Cmd (2, Set_AI_Profile, 3), Out_Of_Range), "unknown profile");
+      Check (Validate (W, Cmd (2, Set_AI_Profile, 1), From_AI) = Wrong_Controller, "only the host sets profiles");
+      Step (W, [Cmd (2, Set_AI_Profile, 1), Cmd (3, Set_AI_Profile, 2), Cmd (3, Set_Formation, 1, 4, 0, 40_000_000)], E);
+      Steps (W, 2);
+      Check (W.Slots (2).Ship.Mode = Auto and then W.Slots (2).Ship.Has_Destination
+             and then W.Slots (2).Ship.Destination.Z = 500_000_000, "Patrol sets a waypoint and flies there in Auto");
+      Check (W.Slots (3).Ship.Mode = Auto, "Follow switches to Auto to keep the formation place");
+      Steps (W, 3_840);
+      Check (W.Slots (2).Ship.Destination /= New_World (97, [Human, AI, AI, Empty, Empty, Empty]).Slots (2).Ship.Destination
+             and then W.Slots (2).Ship.Mode = Auto, "after 60 s Patrol takes the next waypoint");
+   end Test_AI_Profiles;
+
+   procedure Test_Inv_Sensor_Data_Never_Steers is
+      A, B : World := New_World (99, Flight_Kinds);
+      S    : constant Script :=
+        [(0, Cmd (1, Set_Low_Observability, 1, 25_000_000_000)),
+         (10, Cmd (2, Set_Sensor_Effect, 1, 1)),
+         (30, Cmd (6, Set_Sensor_Effect, 0, 2)),
+         (77, Cmd (4, Set_Sensor_Effect, 2, 3)),
+         (120, Cmd (1, Set_Low_Observability, 0, 0))];
+      Moves : Boolean := True;
+   begin
+      Start ("Inv_Sensor_Data_Never_Steers");
+      for T in Tick_Count range 1 .. 300 loop
+         Run (A, Flight, T);
+         Run (B, Flight & S, T);
+         for K in Slot_Index loop
+            Moves := Moves and then A.Slots (K).Ship.Position = B.Slots (K).Ship.Position
+              and then A.Slots (K).Ship.Velocity = B.Slots (K).Ship.Velocity
+              and then A.Slots (K).Ship.Attitude = B.Slots (K).Ship.Attitude;
+         end loop;
+      end loop;
+      Check (Moves, "with sensor data set or not: the same positions, velocities and attitudes at every tick");
+      Check (B.Slots (2).Ship.Sensors (Infrared) = Invisible and then B.Slots (2).Ship.Sensors (Radar) = Normal,
+             "a craft can be invisible to infrared and visible to radar");
+      for K in Slot_Index loop
+         B.Slots (K).Ship.Low_Observability := A.Slots (K).Ship.Low_Observability;
+         B.Slots (K).Ship.Detection_Range := A.Slots (K).Ship.Detection_Range;
+         B.Slots (K).Ship.Sensors := A.Slots (K).Ship.Sensors;
+      end loop;
+      Check (A = B, "apart from the sensor data the worlds are equal");
+   end Test_Inv_Sensor_Data_Never_Steers;
+
    procedure Test_Performance_Profiles is
       W : World := New_World (41, [1 => Human, others => Empty]);
       E : Event_List;
@@ -1291,5 +1538,11 @@ begin
    Test_Inv_Auto_Landing_Soft;
    Test_Inv_Landed_Hovers;
    Test_Inv_Disturbance_Is_Pure;
+   Test_Inv_Programme_From_Seed;
+   Test_Inv_Manoeuvre_Ends_Defined;
+   Test_Inv_Spin_And_Rocking_Leave_Trajectory;
+   Test_Inv_Formation_Holds;
+   Test_AI_Profiles;
+   Test_Inv_Sensor_Data_Never_Steers;
    Finish;
 end Kern_Tests;
