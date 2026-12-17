@@ -10,7 +10,7 @@ command -v "$GM" >/dev/null 2>&1 || { echo "gnatmake not found: $GM" >&2; exit 1
 mkdir -p obj/native
 FLAGS="-gnat2022 -gnata -gnatwa -gnatwe -O1"
 build() { # build <main source> <output name>
-  "$GM" -q $FLAGS -D obj/native -Isrc -Iapp -Itests "$1" -o "obj/native/$2" -bargs -static -largs -static
+  "$GM" -q $FLAGS -D obj/native -Isrc -Ibase -Ikern -Iapp -Itests "$1" -o "obj/native/$2" -bargs -static -largs -static
 }
 # Contract check tool (INV comments, contract document, tests; both directions).
 build tools/inv_check.adb inv_check
@@ -21,6 +21,10 @@ fi
 sed 's/^inv: [^ ]*: //' obj/native/inv-bad.log | grep -v '^inv check failed' > obj/native/inv-bad.txt
 cmp -s obj/native/inv-bad.txt tests/fixtures/inv/bad.expect || { diff tests/fixtures/inv/bad.expect obj/native/inv-bad.txt >&2; echo "inv_check messages differ from the fixture" >&2; exit 1; }
 echo "inv tool ok: good fixture passes, broken fixture gives the expected 5 errors"
+build tests/kern_tests.adb kern_tests
+./obj/native/kern_tests > obj/native/kern.log 2>&1 || { cat obj/native/kern.log; echo "kern tests FAILED" >&2; exit 1; }
+tail -1 obj/native/kern.log
+echo "kern ok"
 build tests/run_tests.adb run_tests
 echo "build ok: tests (0 warnings)"
 build tests/verdict_probe.adb verdict_probe
