@@ -30,6 +30,23 @@ package body Ufo_Base.Ints with SPARK_Mode is
       return Res;
    end Isqrt;
 
+   function Hypot3 (X, Y, Z : I64) return I64 is
+      M  : I64 := I64'Max (abs X, I64'Max (abs Y, abs Z));
+      P  : I64 := 1;
+   begin
+      while M > 2**30 loop
+         M := M / 2;
+         P := P * 2;
+      end loop;
+      declare
+         XS : constant I64 := X / P;
+         YS : constant I64 := Y / P;
+         ZS : constant I64 := Z / P;
+      begin
+         return Isqrt (XS * XS + YS * YS + ZS * ZS) * P;
+      end;
+   end Hypot3;
+
    function To_U64 (V : I64) return U64 is
    begin
       if V >= 0 then

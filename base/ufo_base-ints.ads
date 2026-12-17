@@ -15,6 +15,13 @@ package Ufo_Base.Ints with SPARK_Mode, Pure is
                   and then (Isqrt'Result + 1) * (Isqrt'Result + 1) > N;
 
    --  Two's complement bits of a signed value, and back.
+   function Hypot3 (X, Y, Z : I64) return I64
+     with Pre  => abs X <= 2**60 and then abs Y <= 2**60 and then abs Z <= 2**60,
+          Post => Hypot3'Result >= 0;
+   --  Length of the vector (X, Y, Z). Exact (rounded down) while every
+   --  component is at most 2**30; above that the components are scaled down
+   --  by a power of two first, so the error is below 2 * 2**(scale).
+
    function To_U64 (V : I64) return U64;
    function To_I64 (V : U64) return I64
      with Post => To_U64 (To_I64'Result) = V;
