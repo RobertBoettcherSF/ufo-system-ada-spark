@@ -82,12 +82,15 @@ package Ufo_System with SPARK_Mode is
      with Depends => (State => State),
           Post    => State.Is_Rotating = True;
 
-   -- Compensate for up to 120 knots wind (and more).
-   -- Contract: The system can only compensate for wind when hull integrity is sufficient (Pre).
-   -- Afterward, our internal vector matches the headwind (Post).
+   -- Hold the craft steady against a wind of the given speed.
+   -- Contract: needs sufficient hull integrity (Pre), and an atmosphere unless the
+   -- requested wind is zero: in vacuum there is no wind, so a non-zero request is
+   -- refused by the precondition instead of being changed silently.
+   -- Afterwards the stored wind equals the request (Post).
    procedure Compensate_Wind (State : in out UAP_State; Wind_Speed : Knots)
      with Depends => (State => (State, Wind_Speed)),
-          Pre     => State.Hull_Integrity > 50,
+          Pre     => State.Hull_Integrity > 50
+                     and then (State.Environment.Atmospheric_Pressure > 0.0 or else Wind_Speed = 0),
           Post    => State.Current_Wind = Wind_Speed;
 
    -- Set the speed of the craft manually or via board computer (in m/s)

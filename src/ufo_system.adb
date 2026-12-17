@@ -8,14 +8,7 @@ package body Ufo_System with SPARK_Mode is
 
    procedure Compensate_Wind (State : in out UAP_State; Wind_Speed : Knots) is
    begin
-      -- Only compensate wind if in atmosphere (pressure > 0)
-      -- In deep space or vacuum, wind_Speed should be 0
-      if State.Environment.Atmospheric_Pressure > 0.0 then
-         State.Current_Wind := Wind_Speed;
-      else
-         State.Current_Wind := 0;
-      end if;
-      -- Algorithm calculates vector to maintain exact position
+      State.Current_Wind := Wind_Speed;
    end Compensate_Wind;
 
    procedure Set_Speed (State : in out UAP_State; Speed : Meters_Per_Second) is
