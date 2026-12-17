@@ -8,6 +8,7 @@ with Ufo_Base.Rng;
 with Ufo_Base.Codec;
 with Ufo_Base.Trig;
 with Ufo_Kern.Sea;
+with Ufo_Kern.Motion;
 with Ufo_Base.Crc32;
 with Ufo_Kern; use Ufo_Kern;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
@@ -210,8 +211,9 @@ procedure Kern_Tests is
       W.Slots (6).Ship.Man_Kind := Manoeuvre_Kind'Last;
       W.Slots (6).Ship.Man_Step := 77;
       W.Slots (6).Ship.Man_Par := [0, 1, 65_534, 65_535];
-      W.Slots (6).Ship.Profile := Test;
-      W.Slots (2).Ship.Accel_State := (Accel'First, 0, Accel'Last);
+      W.Slots (6).Ship.Profile := Test_Profile;
+      W.Slots (2).Ship.Profile := Test_Profile;
+      W.Slots (2).Ship.Accel_State := (-28_800, 0, 28_800);
       W.Slots (2).Ship.Hull_Accel := (Delta_V'Last, Delta_V'First, 9);
       W.Slots (2).Ship.Rate_Target := (Rate'Last, -5, 0);
       W.Slots (2).Ship.Rate_Accel := (Rate_Delta'First, 1, Rate_Delta'Last);
@@ -325,6 +327,7 @@ procedure Kern_Tests is
       Put_Value (Data, Index (1, F_Attitude), Q_One / 2);
       Decode (Data, W, St, Bad);
       Check (St = Bad_Value and then Bad = Index (1, F_Attitude), "an attitude that is not of unit length is refused");
+      Refused_At (Index (1, F_Accel), 4_801, "an acceleration above Accel_Max of the Standard profile is refused");
       Refused_At (Index (3, F_Shape), Hull_Shape'Pos (Hull_Shape'Last) + 1, "an unknown hull shape is refused");
       Refused_At (Index (1, F_Position) + 2, Sector_Top + 1, "a height above the sector top is refused");
       Refused_At (Index (1, F_Position) + 2, -Sea_Bound - 1, "a height below any sea is refused");
@@ -346,7 +349,9 @@ procedure Kern_Tests is
       begin
          W := New_World (3, [1 => Human, others => Empty]);
          W.Slots (1).Ship.Position := (Coord'Last - 10, Coord'First + 10, 0);
-         Step (W, [(1, Set_Translation, 1_000, -1_000, 0, 0)], E);
+         W.Slots (1).Ship.Velocity := (1_000, -1_000, 0);
+         W.Slots (1).Ship.Demand := (1_000, -1_000, 0);
+         Step (W, [1 .. 0 => (1, Noop, 0, 0, 0, 0)], E);
          Check (W.Slots (1).Ship.Position = (Coord'First + 989, Coord'Last - 989, 0),
                 "leaving the sector on one side enters it on the other");
       end;
@@ -461,14 +466,28 @@ procedure Kern_Tests is
       W  : World := New_World (9, [1 => Human, others => Empty]);
       X0 : constant Coord := W.Slots (1).Ship.Position.X;
       E  : Event_List;
+      Exact : Boolean := True;
+      Sum   : I64 := 0;
    begin
       Start ("Inv_Tick_Is_Exact");
       Step (W, [Cmd (1, Set_Translation, 1_000, 0, -7)], E);
       Check (W.Tick = 1, "one step is one tick");
-      Steps (W, 63);
+      Sum := W.Slots (1).Ship.Velocity.X;
+      for I in 2 .. Ticks_Per_Second loop
+         declare
+            P : constant Position_Vec := W.Slots (1).Ship.Position;
+         begin
+            Step (W, No_Commands, E);
+            Sum := Sum + W.Slots (1).Ship.Velocity.X;
+            Exact := Exact and then W.Slots (1).Ship.Position.X = P.X + W.Slots (1).Ship.Velocity.X
+              and then W.Slots (1).Ship.Position.Y = P.Y + W.Slots (1).Ship.Velocity.Y
+              and then W.Slots (1).Ship.Position.Z = P.Z + W.Slots (1).Ship.Velocity.Z;
+         end;
+      end loop;
       Check (W.Tick = Ticks_Per_Second, "64 steps are one second");
-      Check (W.Slots (1).Ship.Position.X = X0 + 64_000, "1000 um per tick give 64 mm per second");
-      Check (W.Slots (1).Ship.Position.Z = 500_000_000 - 64 * 7, "every axis moves exactly");
+      Check (Exact, "every tick moves every axis by exactly the velocity of that tick");
+      Check (W.Slots (1).Ship.Position.X = X0 + Sum, "the way is the sum of the velocities");
+      Check (W.Slots (1).Ship.Velocity = (1_000, 0, -7), "the velocity has reached the wanted one");
       Check (W.Seed = 9, "the seed never changes");
    end Test_Inv_Tick_Is_Exact;
 
@@ -486,7 +505,7 @@ procedure Kern_Tests is
       Check (EA.Count = 4 and then EA.Items (1).Reason = Bad_Slot and then EA.Items (2).Slot = 1
              and then EA.Items (4).Slot = 2, "bad slot first, then slot 1, then slot 2");
       Step (A, [Cmd (1, Set_Translation, 3, 0, 0), Cmd (1, Set_Translation, 4, 0, 0)], EA);
-      Check (A.Slots (1).Ship.Velocity.X = 4, "inside a slot the later command wins");
+      Check (A.Slots (1).Ship.Demand.X = 4, "inside a slot the later command wins");
    end Test_Inv_Command_Order;
 
    --  True when stepping W with C gives the same world as an empty step and
@@ -514,7 +533,10 @@ procedure Kern_Tests is
       Check (Refuses (W, Cmd (3, Set_Translation, 1, 1, 1), Empty_Slot), "empty slot");
       Check (Refuses (W, Cmd (2, Set_Translation, 1, 1, 1), Wrong_Controller), "a human cannot steer an AI slot");
       Check (Refuses (W, Cmd (1, Set_Translation, Demand_Limit + 1, 0, 0), Out_Of_Range), "translation too fast");
-      Check (Refuses (W, Cmd (1, Set_Rotation, 0, -Rate_Limit - 1, 0), Out_Of_Range), "rotation too fast");
+      Check (Refuses (W, Cmd (1, Set_Translation, 3_000_000, 3_000_000, 3_000_000), Out_Of_Range),
+             "translation above the speed limit of the profile");
+      Check (Refuses (W, Cmd (1, Set_Rotation, 0, -2**25 - 1, 0), Out_Of_Range), "rotation too fast");
+      Check (Refuses (W, Cmd (1, Set_Performance, 2), Out_Of_Range), "unknown profile");
       Check (Refuses (W, Cmd (1, Set_Destination, Position_Limit, 0, 0, 0), Out_Of_Range), "destination outside");
       Check (Refuses (W, Cmd (1, Set_Destination, 0, 0, 0, 2), Out_Of_Range), "unknown destination kind");
       Check (Refuses (W, Cmd (1, Set_Slot_Controller, 3), Out_Of_Range), "unknown controller kind");
@@ -525,6 +547,7 @@ procedure Kern_Tests is
       Check (Refuses (W, Cmd (1, Set_Translation, 1, 0, 0), Computer_Has_Control), "no stick input in Auto");
       Check (Refuses (W, Cmd (1, Set_Rotation, 1, 0, 0), Computer_Has_Control), "no turning in Auto");
       Check (Refuses (W, Cmd (1, Hold_Station), Computer_Has_Control), "no hold in Auto");
+      Check (Refuses (W, Cmd (1, Set_Performance, 1), Computer_Has_Control), "no profile change in Auto");
       Check (Refuses (W, Cmd (1, Toggle_Flight_Test), Mode_Busy), "no flight test during Auto");
       Step (W, [Cmd (1, Toggle_Auto), Cmd (1, Toggle_Flight_Test)], E);
       Check (Refuses (W, Cmd (1, Toggle_Auto), Mode_Busy), "no Auto during a flight test");
@@ -532,6 +555,198 @@ procedure Kern_Tests is
       Check (Validate (W, Cmd (1, Set_Slot_Controller, 2), From_AI) = Wrong_Controller,
              "computer pilots cannot change controllers");
    end Test_Inv_Interlock_Refuses_Cleanly;
+
+   procedure Test_Inv_No_Aero_Force is
+      Calm  : World := New_World (21, [Human, AI, Empty, Empty, Empty, Empty]);
+      Windy : World := Calm;
+      Storm : World := Calm;
+      Same  : Boolean := True;
+      E     : Event_List;
+      S     : constant Script :=
+        [(0, Cmd (1, Set_Translation, 2_000_000, -500_000, 30_000)),
+         (0, Cmd (1, Set_Rotation, 1_000_000, 0, -3_000_000)),
+         (200, Cmd (1, Hold_Station)),
+         (400, Cmd (1, Set_Translation, 0, 0, -1_000_000))];
+   begin
+      Start ("Inv_No_Aero_Force");
+      Calm.Wind := (0, 0, 0);
+      Windy.Wind := (Default_Wind_X, 0, 0);
+      Storm.Wind := (Speed'Last, Speed'First, 77);
+      for T in Tick_Count range 1 .. 600 loop
+         Run (Calm, S, T);
+         Run (Windy, S, T);
+         Run (Storm, S, T);
+         Same := Same and then Calm.Slots = Windy.Slots and then Calm.Slots = Storm.Slots;
+      end loop;
+      Check (Same, "calm, 120-knot headwind and storm give the same craft states at every tick");
+      Step (Windy, No_Commands, E);
+      Check (Windy.Wind = (Default_Wind_X, 0, 0), "the wind itself stays as set");
+   end Test_Inv_No_Aero_Force;
+
+   procedure Test_Inv_Hold_Against_Wind is
+      W    : World := New_World (23, [1 => Human, others => Empty]);
+      Rest : Boolean := False;
+      Kept : Boolean := True;
+      P    : Position_Vec;
+   begin
+      Start ("Inv_Hold_Against_Wind");
+      Check (W.Wind.X = Default_Wind_X, "a new world has the 120-knot headwind along -X");
+      Run (W, [(0, Cmd (1, Set_Translation, 4_000_000, 0, 0)),
+               (1_200, Cmd (1, Hold_Station))], 1_200);
+      Check (W.Slots (1).Ship.Velocity.X = 4_000_000, "the craft flies steadily into the wind");
+      for T in Tick_Count range 1_201 .. 2_600 loop
+         Run (W, [(1_200, Cmd (1, Hold_Station))], T);
+         if not Rest and then W.Slots (1).Ship.Velocity = Zero_Speed
+           and then W.Slots (1).Ship.Accel_State = (0, 0, 0)
+         then
+            Rest := True;
+            P := W.Slots (1).Ship.Position;
+         elsif Rest then
+            Kept := Kept and then W.Slots (1).Ship.Position = P;
+         end if;
+      end loop;
+      Check (Rest, "Hold_Station brings the craft to rest");
+      Check (Kept, "after that the position stays exactly the same against the wind");
+   end Test_Inv_Hold_Against_Wind;
+
+   procedure Test_Inv_Velocity_Continuity is
+      use Ufo_Kern.Motion;
+      Ok  : Boolean := True;
+      Rng : U64 := 99;
+      R   : U64;
+      E   : Event_List;
+   begin
+      Start ("Inv_Velocity_Continuity");
+      for P in Performance loop
+         declare
+            W : World := New_World (31, [1 => Human, others => Empty]);
+            L : constant Limits := Limits_Of (P);
+         begin
+            W.Slots (1).Ship.Profile := P;
+            for T in 1 .. 4_000 loop
+               declare
+                  Old : constant Craft := W.Slots (1).Ship;
+                  N   : I64;
+                  Cs  : Command_List (1 .. 1);
+                  Has : Boolean := False;
+               begin
+                  if T mod 97 = 1 then
+                     Ufo_Base.Rng.Next (Rng, R);
+                     N := Ufo_Base.Ints.To_I64 (R mod 2**20) * (L.Max_Speed / 2**20) / 2;
+                     Cs (1) := Cmd (1, Set_Translation, N, -N / 3, N - L.Max_Speed / 4);
+                     Has := True;
+                  end if;
+                  if Has then
+                     Step (W, Cs, E);
+                  else
+                     Step (W, No_Commands, E);
+                  end if;
+                  declare
+                     C : Craft renames W.Slots (1).Ship;
+                  begin
+                     Ok := Ok
+                       and then abs (C.Velocity.X - Old.Velocity.X) <= L.Accel_Max
+                       and then abs (C.Velocity.Y - Old.Velocity.Y) <= L.Accel_Max
+                       and then abs (C.Velocity.Z - Old.Velocity.Z) <= L.Accel_Max
+                       and then abs (C.Accel_State.X - Old.Accel_State.X) <= L.Jerk
+                       and then abs (C.Accel_State.Y - Old.Accel_State.Y) <= L.Jerk
+                       and then abs (C.Accel_State.Z - Old.Accel_State.Z) <= L.Jerk
+                       and then C.Hull_Accel = (C.Velocity.X - Old.Velocity.X, C.Velocity.Y - Old.Velocity.Y,
+                                                C.Velocity.Z - Old.Velocity.Z);
+                  end;
+               end;
+            end loop;
+         end;
+      end loop;
+      Check (Ok, "4000 ticks of random wanted velocities in both profiles: limits of acceleration and jerk hold");
+   end Test_Inv_Velocity_Continuity;
+
+   procedure Test_Inv_Arrives_Exactly is
+      use Ufo_Kern.Motion;
+      Ok   : Boolean := True;
+      Late : Boolean := False;
+      Rng  : U64 := 7;
+      R    : U64;
+   begin
+      Start ("Inv_Arrives_Exactly");
+      for P in Performance loop
+         declare
+            L : constant Limits := Limits_Of (P);
+         begin
+            for I in 1 .. 300 loop
+               Ufo_Base.Rng.Next (Rng, R);
+               declare
+                  V0     : constant I64 := Ufo_Base.Ints.To_I64 (R mod 2**27) - 2**26;
+                  Wanted : constant I64 :=
+                    (if I mod 3 = 0 then V0 + I64 (I) else Ufo_Base.Ints.To_I64 ((R / 2**32) mod 2**27) - 2**26);
+                  Bound  : constant I64 := abs (Wanted - V0) / L.Accel_Max + 2 * L.Accel_Max / L.Jerk + 3;
+                  V      : I64 := V0;
+                  A      : I64 := 0;
+                  Ticks  : I64 := 0;
+               begin
+                  while not (V = Wanted and then A = 0) and then Ticks <= Bound loop
+                     A := Next_Accel (V, A, Wanted, L);
+                     V := V + A;
+                     Ticks := Ticks + 1;
+                     Ok := Ok and then (if Wanted >= V0 then V in V0 .. Wanted else V in Wanted .. V0);
+                  end loop;
+                  Late := Late or else Ticks > Bound;
+               end;
+            end loop;
+         end;
+      end loop;
+      Check (Ok, "the velocity never passes the wanted one");
+      Check (not Late, "it arrives exactly, with acceleration 0, within the tick bound");
+   end Test_Inv_Arrives_Exactly;
+
+   procedure Test_Inv_Rate_Continuity is
+      use Ufo_Kern.Motion;
+      W    : World := New_World (37, [1 => Human, others => Empty]);
+      Ok   : Boolean := True;
+      Turn : constant I64 := Limits_Of (Standard_Profile).Turn_Accel;
+      E    : Event_List;
+      Cs   : constant Command_List := [Cmd (1, Set_Rotation, 2**25, -2**24, 12_345)];
+   begin
+      Start ("Inv_Rate_Continuity");
+      Step (W, Cs, E);
+      for T in 1 .. 200 loop
+         declare
+            Old : constant Craft := W.Slots (1).Ship;
+         begin
+            Step (W, No_Commands, E);
+            declare
+               C : Craft renames W.Slots (1).Ship;
+            begin
+               Ok := Ok and then abs (C.Rates.X - Old.Rates.X) <= Turn
+                 and then abs (C.Rates.Y - Old.Rates.Y) <= Turn
+                 and then abs (C.Rates.Z - Old.Rates.Z) <= Turn
+                 and then C.Rate_Accel = (C.Rates.X - Old.Rates.X, C.Rates.Y - Old.Rates.Y, C.Rates.Z - Old.Rates.Z);
+            end;
+         end;
+      end loop;
+      Check (Ok, "each turn rate changes by at most Turn_Accel per tick");
+      Check (W.Slots (1).Ship.Rates = (2**25, -2**24, 12_345), "the rates reach their targets exactly");
+      Check (W.Slots (1).Ship.Velocity = Zero_Speed, "turning does not move the craft");
+   end Test_Inv_Rate_Continuity;
+
+   procedure Test_Performance_Profiles is
+      W : World := New_World (41, [1 => Human, others => Empty]);
+      E : Event_List;
+   begin
+      Start ("Performance_Profiles");
+      Check (W.Slots (1).Ship.Profile = Standard_Profile, "Standard is the default profile");
+      Check (Refuses (W, Cmd (1, Set_Translation, 5_000_000, 0, 0), Out_Of_Range), "300 m/s is the Standard limit");
+      Step (W, [Cmd (1, Set_Performance, 1)], E);
+      Check (W.Slots (1).Ship.Profile = Test_Profile, "at rest the Test profile can be chosen");
+      Step (W, [Cmd (1, Set_Translation, 50_000_000, 0, 0)], E);
+      Check (E.Items (1).Reason = None, "the Test profile allows 3.2 km/s");
+      Check (Refuses (W, Cmd (1, Set_Performance, 0), Not_At_Rest), "no profile change while moving");
+      Step (W, [Cmd (1, Hold_Station)], E);
+      Steps (W, 2_000);
+      Check (W.Slots (1).Ship.Velocity = Zero_Speed, "holding brings it back to rest");
+      Step (W, [Cmd (1, Set_Performance, 0)], E);
+      Check (W.Slots (1).Ship.Profile = Standard_Profile and then E.Items (1).Reason = None, "and then back to Standard");
+   end Test_Performance_Profiles;
 
    procedure Test_Inv_Slot_Switch_Keeps_Craft is
       W      : World := New_World (13, [Human, Human, Empty, Empty, Empty, Empty]);
@@ -556,7 +771,7 @@ procedure Kern_Tests is
    begin
       Start ("Inv_Rotation_Leaves_Trajectory");
       Run (A, [(0, Cmd (1, Set_Translation, 5_000, -300, 70)),
-               (0, Cmd (1, Set_Rotation, Rate_Limit, 0, -Rate_Limit)),
+               (0, Cmd (1, Set_Rotation, 2**25, 0, -2**25)),
                (90, Cmd (1, Set_Rotation, 0, 12_345, 0))], 200);
       Run (B, [(0, Cmd (1, Set_Translation, 5_000, -300, 70))], 200);
       Check (A.Slots (1).Ship.Attitude /= B.Slots (1).Ship.Attitude, "the turning craft has another attitude");
@@ -591,7 +806,7 @@ procedure Kern_Tests is
       Check (W.Slots (1).Ship.Mode = Auto and then W.Slots (1).Ship.Phase = Cruise, "Auto takes over");
       Check (W.Slots (1).Ship.Dest_Kind = On_Surface and then W.Slots (1).Ship.Destination = (7, 8, 9),
              "a surface destination is kept for the landing");
-      Check (W.Slots (1).Ship.Velocity = Zero_Speed, "Auto holds station in M2");
+      Check (W.Slots (1).Ship.Demand = Zero_Speed, "taking over starts from holding station");
       Run (W, [(3, Cmd (1, Toggle_Auto))], 4);
       Check (W.Slots (1).Ship.Mode = Manual and then W.Slots (1).Ship.Phase = Idle, "Auto toggles back to Manual");
       Run (W, [(4, Cmd (1, Toggle_Flight_Test))], 5);
@@ -646,5 +861,11 @@ begin
    Test_Inv_Seed_Reproduces_Run;
    Test_Inv_Mode_Toggle_Returns_Manual;
    Test_Inv_Replay_Same_Hash;
+   Test_Inv_No_Aero_Force;
+   Test_Inv_Hold_Against_Wind;
+   Test_Inv_Velocity_Continuity;
+   Test_Inv_Arrives_Exactly;
+   Test_Inv_Rate_Continuity;
+   Test_Performance_Profiles;
    Finish;
 end Kern_Tests;
