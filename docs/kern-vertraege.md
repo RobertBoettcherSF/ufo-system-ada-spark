@@ -22,3 +22,5 @@ carries it too; the plain-Ada build checks those at run time (`-gnata`).
 | Rotation_Leaves_Trajectory | Ufo_Kern.Sim | Turning the craft does not change its velocity or path; a translation is turned into the world frame once, when it is given. | Test_Inv_Rotation_Leaves_Trajectory |
 | Seed_Reproduces_Run | Ufo_Kern.Sim | The same seed and the same human commands give the same world and hash, including the flight-test seeds. | Test_Inv_Seed_Reproduces_Run |
 | Replay_Same_Hash | Ufo_Kern.Sim | Save and load in the middle of a run, then going on, gives the same hash as running straight through. | Test_Inv_Replay_Same_Hash |
+| Sea_Height_Pure | Ufo_Kern.Sea | The sea height depends only on seed, place and tick; the same arguments give the same height, nothing is stored. | Test_Inv_Sea_Height_Pure |
+| Sea_Height_Bounded | Ufo_Kern.Sea | The sea height stays inside -Sea_Bound .. Sea_Bound (1.1 m) for every seed, place and tick. | Test_Inv_Sea_Height_Bounded |
