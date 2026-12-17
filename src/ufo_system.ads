@@ -146,9 +146,8 @@ package Ufo_System with SPARK_Mode is
    -- This ensures the craft operates within safe parameters for its mode
    -- In deep space: maintains speed toward Max_Achievable_Speed, maintains safe altitude
    -- With obstacles: reduces speed for evasion
-   -- Pre: Environment must be valid (distance >= 0)
+   -- No precondition: Kilometers cannot be negative, so the distance is always valid.
    procedure Adjust_To_Environment (State : in out UAP_State)
-     with Depends => (State => State),
-          Pre     => State.Environment.Relative_Distance >= 0;
+     with Depends => (State => State);
 
 end Ufo_System;
