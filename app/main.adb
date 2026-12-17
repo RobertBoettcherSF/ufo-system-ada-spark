@@ -555,7 +555,7 @@ procedure Main is
    begin
       loop
          -- Skip whitespace
-         while Current <= S'Last and S(Current) = ' ' loop
+         while Current <= S'Last and then S(Current) = ' ' loop
             Current := Current + 1;
          end loop;
          
@@ -568,14 +568,14 @@ procedure Main is
          if Count = N then
             Start := Current;
             -- Find end of token
-            while Current <= S'Last and S(Current) /= ' ' loop
+            while Current <= S'Last and then S(Current) /= ' ' loop
                Current := Current + 1;
             end loop;
             return S(Start..Current-1);
          end if;
          
          -- Skip to next whitespace
-         while Current <= S'Last and S(Current) /= ' ' loop
+         while Current <= S'Last and then S(Current) /= ' ' loop
             Current := Current + 1;
          end loop;
       end loop;
