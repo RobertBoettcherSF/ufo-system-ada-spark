@@ -2,6 +2,7 @@ with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Motion;
 with Ufo_Kern.Pilots;
 with Ufo_Kern.Sea;
+with Ufo_Kern.Guidance;
 
 package body Ufo_Kern.Sim with SPARK_Mode is
 
@@ -47,7 +48,19 @@ package body Ufo_Kern.Sim with SPARK_Mode is
                Ship.Test_Samples := Ship.Test_Samples + 1;
             end if;
          end if;
+         if Ship.Mode = Auto and then Ship.Has_Destination then
+            Ufo_Kern.Guidance.Steer (W.Seed, W.Tick, Ship);
+         end if;
          Ufo_Kern.Motion.Rotate (Ship);
+         if Ship.Mode = Auto and then Ship.Phase = Landed then
+            --  The Landed hover follows the sea exactly (no motion law).
+            Z := Ufo_Kern.Guidance.Hover_Height (W.Seed, Ship, W.Tick + 1);
+            Ship.Velocity := (0, 0, Z - Ship.Position.Z);
+            Ship.Accel_State := (0, 0, 0);
+            Ship.Hull_Accel := (Ship.Velocity.X - V0.X, Ship.Velocity.Y - V0.Y, Ship.Velocity.Z - V0.Z);
+            Ship.Position.Z := Z;
+            return;
+         end if;
          Ufo_Kern.Motion.Translate (Ship);
          Ship.Position.X := Wrap (Ship.Position.X + Ship.Velocity.X);
          Ship.Position.Y := Wrap (Ship.Position.Y + Ship.Velocity.Y);

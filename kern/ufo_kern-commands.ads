@@ -11,7 +11,8 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
       Set_Rotation,         --  P1..P3: wanted turn rates in the craft frame, Q30 rad per tick
       Hold_Station,         --  stop moving and turning (wanted velocity and rates 0)
       Set_Slot_Controller,  --  P1: 0 Empty, 1 Human, 2 AI (lobby, host only)
-      Set_Destination,      --  P1..P3: world position; P4: 0 in the air, 1 on the surface
+      Set_Destination,      --  P1..P3: world position; P4: 0 in the air (height 10 m ..
+                            --  Sector_Top - 100 m), 1 on the sea surface (height 0)
       Toggle_Auto,          --  Manual <-> Auto (needs a destination)
       Toggle_Flight_Test,   --  Manual <-> Flight_Test; stopping marks the export ready
       Set_Performance,      --  P1: 0 Standard, 1 Test (Manual and at rest only)

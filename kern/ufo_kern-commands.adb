@@ -3,6 +3,7 @@ with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Attitude;
 with Ufo_Kern.Motion;
 with Ufo_Kern.Shapes;
+with Ufo_Kern.Guidance;
 with Ufo_Base.Ints;
 
 package body Ufo_Kern.Commands with SPARK_Mode is
@@ -63,8 +64,10 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             when Set_Destination =>
                if M = Flight_Test then
                   return Mode_Busy;
-               elsif not (In_Coord (C.P1) and then In_Coord (C.P2) and then In_Coord (C.P3))
+               elsif not (In_Coord (C.P1) and then In_Coord (C.P2))
                  or else C.P4 not in 0 .. 1
+                 or else (C.P4 = 1 and then C.P3 /= 0)
+                 or else (C.P4 = 0 and then C.P3 not in Ufo_Kern.Guidance.Air_Low .. Ufo_Kern.Guidance.Air_High)
                then
                   return Out_Of_Range;
                end if;
