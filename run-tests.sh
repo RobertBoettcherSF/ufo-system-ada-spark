@@ -1,0 +1,24 @@
+#!/bin/sh
+# Native check with contracts on (-gnata). Every warning fails the build (-gnatwa -gnatwe).
+# The GNAT runtime is linked statically, so the binaries run without any library path.
+# Compiler: GNATMAKE=<path> ./run-tests.sh (default: gnatmake). Robert's reference is GNAT 12.3.
+# One summary line per step, "smoke ok" last, the exit code is the verdict.
+set -eu
+cd "$(dirname "$0")"
+GM=$(printenv GNATMAKE || echo gnatmake)
+command -v "$GM" >/dev/null 2>&1 || { echo "gnatmake not found: $GM" >&2; exit 1; }
+mkdir -p obj/native
+FLAGS="-gnat2022 -gnata -gnatwa -gnatwe -O1"
+build() { # build <main source> <output name>
+  "$GM" -q $FLAGS -D obj/native -Isrc -Iapp -Itests "$1" -o "obj/native/$2" -bargs -static -largs -static
+}
+build tests/run_tests.adb run_tests
+echo "build ok: tests (0 warnings)"
+build app/main.adb main
+echo "build ok: terminal app (0 warnings)"
+./obj/native/run_tests > obj/native/tests.log 2>&1 || { cat obj/native/tests.log; echo "tests FAILED" >&2; exit 1; }
+grep -E '^(Total|Passed|Failed|Errors):' obj/native/tests.log | tr '\n' ' '; echo
+echo "tests ok"
+./obj/native/main demo > obj/native/demo.log 2>&1 || { cat obj/native/demo.log; echo "demo FAILED" >&2; exit 1; }
+echo "demo ok"
+echo "smoke ok"
