@@ -1,0 +1,29 @@
+# References
+
+Two public government reference papers inspired the warp and spacetime ideas of the planned flight model. They are cited here by title and link only. Neither paper, nor any text, figure, photograph or table from them, is part of this repository. The model in docs/PLAN-flight-sim.md is written in our own words and uses only general ideas (a bubble with a radius and a wall, a changed rate of the ship clock, a changed effective inertia, a refractive index of the vacuum, an energy budget).
+
+Both papers carry a notice that further dissemination of the photographs in them is not authorised. That is why nothing is bundled: read them at the official release pages.
+
+## 1. Warp drive, dark energy and extra dimensions
+
+- Title: Warp Drive, Dark Energy, and the Manipulation of Extra Dimensions
+- Document number: DIA-08-1004-001 (dated 2 April 2010)
+- Issuer: Defense Intelligence Agency, Defense Warning Office (Acquisition Support Division), Defense Intelligence Reference Document series. The author names are redacted in the release.
+- Official release page (Department of War UAP records): https://www.war.gov/medialink/ufo/sept-18/release-06/assets/DOW-UAP-D138_AAWSAP-DIRD-Warp-Drive-Dark-Energy-and-the-Manipulation-of-Extra-Dimensions-April-2-2010.pdf
+- Earlier release page (DIA FOIA reading room): https://www.dia.mil/FOIA/FOIA-Electronic-Reading-Room/FileId/237627/
+
+## 2. Spacetime metric engineering
+
+- Title: Advanced Space Propulsion Based on Vacuum (Spacetime Metric) Engineering
+- Document number: DIA-08-1003-015 (dated 29 March 2010)
+- Issuer: Defense Intelligence Agency, Defense Warning Office (Acquisition Support Division), Defense Intelligence Reference Document series.
+- Official release page (DIA FOIA reading room): https://www.dia.mil/FOIA/FOIA-Electronic-Reading-Room/FileId/237647/
+- The matching war.gov release URL could not be verified (a guess at the file name returned no page), so only the reading-room link is given.
+
+## How the links were checked
+
+The three links were opened on 2026-12-17 with a web fetch tool and returned the documents with the numbers above. Plain command-line requests to the same hosts were answered with HTTP 403 (automated access is refused), so a browser is the way to open them.
+
+## Licence status
+
+The papers are works of a US government agency, released to the public. The release notice says further dissemination of their photographs is not authorised, and parts of such documents may come from outside contractors. The licence status of the whole papers was not established, so this repository only links to them.
