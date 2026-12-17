@@ -2,27 +2,35 @@
 
 One term, one meaning, one identifier. A new term is added here before it is used in code, data or the user interface; no synonyms.
 
-Terms marked "planned" belong to the flight-simulation kernel (docs/PLAN-flight-sim.md) and do not exist in the code yet.
+Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and do not exist in the code yet.
 
 | Term | Meaning | Identifier |
 | --- | --- | --- |
-| Craft state | The record that holds everything the legacy model knows about the craft. | Ufo_System.UAP_State |
-| Propulsion mode | How the craft moves: hold position, atmospheric travel, or interstellar travel. | Ufo_System.Propulsion_Mode (Hover, Atmospheric_Cruise, Interstellar) |
-| Wind | Speed of the air relative to the ground, in knots; has no effect on the craft's path in the planned model. | UAP_State.Current_Wind, Ufo_System.Knots |
-| Wind compensation | The legacy command that stores a wind speed; refused in vacuum unless the wind is 0. | Ufo_System.Compensate_Wind |
-| Rotation | Spin about the craft's own axis; separate from travel direction. | UAP_State.Is_Rotating, Ufo_System.Engage_Rotation |
-| Hull integrity | Remaining hull strength in percent. | UAP_State.Hull_Integrity |
-| Comfort range | Core temperature band of 18 to 25 C that the climate control aims for. | Ufo_System.Human_Min_Temp, Human_Max_Temp |
-| Critical temperature | Temperature above 30 C that triggers emergency cooling. | Ufo_System.Human_Critical_Temp |
-| Control step | One call of the temperature control: 1 C towards the comfort range, or 5 C by emergency cooling. | Ufo_System.Regulate_Temperature |
-| Emergency cooling | Removes exactly 5 C; allowed only above the critical temperature. | Ufo_System.Emergency_Cooling |
-| Environment | Nearest body, distance, pressure and obstacle of the craft's surroundings. | Ufo_System.Environment_State |
-| Tick (planned) | One fixed simulation step of 1/64 second. | Kern tick |
-| World (planned) | The complete serialisable game state. | Kern World |
-| Slot (planned) | One of up to six player positions; human or AI. | Kern Slot |
-| Command (planned) | The only way to change the World; used by local play, network play and loading. | Kern Command |
-| Event (planned) | A report produced by a step, for example a refused command or a surface contact. | Kern Event |
-| Interlock (planned) | A rule that refuses a command with a reason instead of changing it. | Kern interlock |
+| Tick | One fixed simulation step of exactly 1/64 second. | Ufo_Kern.Ticks_Per_Second, World.Tick |
+| World | The complete serialisable game state: tick, seed, generator state, wind, six slots. | Ufo_Kern.Worlds.World |
+| Seed | The explicit number a run starts from; kept in the world, every save and every export. | World.Seed |
+| Slot | One of six player positions; Empty, Human or AI. | Ufo_Kern.Worlds.Slot, Controller_Kind |
+| Craft | One sphere craft with its motion, mode and flight-test record. | Ufo_Kern.Crafts.Craft |
+| Command | The only way to change the World; used by local play, network play, the AI and replays. | Ufo_Kern.Commands.Command |
+| Refusal | The reason a command was not applied; the world stays unchanged. | Ufo_Kern.Commands.Refusal |
+| Interlock | A rule that refuses a command with a reason instead of changing it. | Ufo_Kern.Commands.Validate |
+| Event | The report of one command in a step: accepted, or refused with its reason. | Ufo_Kern.Sim.Event |
+| Step | One tick of the world: commands, AI, motion, tick counter. | Ufo_Kern.Sim.Step |
+| Demand | The velocity the pilot asked for, turned into the world frame when given. | Craft.Demand |
+| Attitude | Orientation of the craft as a unit quaternion (Q30). | Craft.Attitude, Ufo_Kern.Attitude |
+| Turn rates | Rotation speed about the three craft axes, Q30 radians per tick. | Craft.Rates |
+| Hold station | Stop moving and turning. | Hold_Station |
+| Wind | Speed of the air over the ground; it moves no craft (no lift, no drag). | World.Wind |
+| Hull integrity | Remaining hull strength in percent. | Craft.Hull |
+| Flight mode | Who flies: the pilot (Manual), the computer to a destination (Auto) or the test programme (Flight_Test). | Ufo_Kern.Crafts.Flight_Mode |
+| Destination | A world position for Auto; on the surface it means Auto ends with a landing. | Craft.Destination, Destination_Kind |
+| Auto phase | Progress of Auto: Idle, Cruise, Approach, Landing, Landed (guidance from M3). | Ufo_Kern.Crafts.Auto_Phase |
+| Flight test | Recorded test flight ("Auto 2"); stopping it marks the export ready. | Flight_Test, Test_Seed, Test_Samples, Export_Ready |
+| Computer pilot | AI that decides inside Step and is not logged. | Ufo_Kern.Pilots.Decide |
+| Save | The world as fixed 64-bit little-endian values with magic and format version. | Ufo_Kern.Save.Encode, Decode |
+| State hash | FNV-1a over the save bytes; equal hashes mean equal worlds. | Ufo_Kern.Save.World_Hash |
+| Sector | The flying area; in M2 it wraps on every axis. | Ufo_Kern.Position_Limit |
+| Contract | A rule of the kernel: "-- INV: Name" in a spec, a row in docs/kern-vertraege.md, a test. | tools/inv_check |
 | Field stiffness K (planned) | How strongly the local vacuum is reshaped; 1 means not reshaped. | Kern warp field |
 | Metric factors g00 and g11 (planned) | Time factor and space factor of the reshaped vacuum; reciprocal in the simple model. | Kern warp field |
 | Warp factor W (planned) | Apparent speed of the craft as a multiple of the speed of light. | Kern warp field |

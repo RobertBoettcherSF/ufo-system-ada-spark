@@ -43,3 +43,7 @@ Terminal application:
 - Reading a line at the end of the input without a quit command raises an end-of-file error instead of leaving.
 - Many handlers catch every exception and print a generic message, which hid defect 5 above.
 - The argument test prints a hint that points to a command that does not exist.
+
+## Removal (M2)
+
+The first version (package Ufo_System, its terminal application and its tests) was removed at the end of M2, when the new kernel and the script runner covered the smoke run. None of its formulas, constants or rules were carried over. The notes above stay as a record of what was found.

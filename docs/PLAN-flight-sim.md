@@ -189,7 +189,7 @@ Order is fixed: desktop first (M5 and its tests), then mobile (M9), then the tri
 Goal: a kernel that holds the whole game state in integers, advances it in fixed ticks through one command path, saves and loads it bit-exactly, and proves its named contracts with tests. No rendering, no browser, no warp yet.
 
 ### 10.1 Decisions taken for M2
-- Units inside the kernel: position in micrometres; velocity in micrometres per tick and acceleration in micrometres per tick squared (a tick is 1/64 s). With per-tick units the position update is an exact integer addition; m/s, knots and km/h exist only at the display boundary. Example: 120 knots is about 964 506 um per tick.
+- Units inside the kernel: position in micrometres; velocity in micrometres per tick and acceleration in micrometres per tick squared (a tick is 1/64 s). With per-tick units the position update is an exact integer addition; m/s, knots and km/h exist only at the display boundary. Example: 120 knots is 61.733 m/s, about 964 583 um per tick.
 - Attitude: unit quaternion with Q30 components; body rates in Q30 radians per tick. Integration uses the quaternion product only (no sine or cosine in M2), followed by a deterministic integer re-normalisation. Trigonometry for the instruments comes with M5.
 - Value bounds that rule out overflow (needed because wasm runs with -gnatp): |position| <= 2**52 um, |velocity| <= 2**36 um per tick, quaternion components within +-2**30. Every arithmetic subprogram has a precondition with these bounds; the native -gnata runs check them.
 - No exceptions in kernel interfaces: Decode and command validation return a status value (wasm cannot propagate exceptions).
@@ -233,6 +233,18 @@ Tick_Is_Exact, Command_Order, Roundtrip_Identity, Format_Version_Checked, Slot_S
 7. Remove the legacy package, terminal app and tests; README, GLOSSARY and kern-vertraege.md updated; run-tests.sh and all gates green on both compilers with 0 warnings.
 
 Gates after M2: gnat12, gnat14, docs, inv. The wasm gate starts in M4.
+
+### 10.5 As built (end of M2)
+
+Differences from 10.2 and notes for M3:
+
+- Package names: Ufo_Kern (units, bounds and vector types in one root package), Ufo_Kern.Crafts, Ufo_Kern.Worlds, Ufo_Kern.Attitude, Ufo_Kern.Commands, Ufo_Kern.Pilots (computer pilots), Ufo_Kern.Sim (Step and events), Ufo_Kern.Save (format and World_Hash). Plural names avoid a clash between a package and its main type.
+- Hold_Station stops both moving and turning. Leaving Auto or a flight test also holds station.
+- A command gives exactly one event (accepted, or refused with its reason). With at most 64 commands and 6 computer pilots per tick, the event list cannot overflow.
+- Decode also refuses an attitude that is not of unit length, because Step and Set_Translation need a unit quaternion.
+- Step needs Can_Step (W): false only after 2**40 ticks (about 545 years).
+- Auto and Flight_Test hold station in M2. The phases Cruise, Approach, Landing and Landed exist in the state and the save; the guidance that moves through them comes in M3.
+- The save body is outside SPARK for now (nested procedures with side effects). Its contracts are checked at run time.
 
 ## 11. Gauge designs from the studio mockups (port in M5)
 
