@@ -2,6 +2,7 @@ with Ufo_Base.Codec;
 with Ufo_Base.Hash;
 with Ufo_Base.Ints;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
+with Ufo_Kern.Attitude;
 
 package body Ufo_Kern.Save with SPARK_Mode => Off is
    --  Body outside SPARK for now (nested procedures with side effects);
@@ -175,6 +176,10 @@ package body Ufo_Kern.Save with SPARK_Mode => Off is
                Take_Part (C.Attitude.X);
                Take_Part (C.Attitude.Y);
                Take_Part (C.Attitude.Z);
+               if Status = Ok and then not Ufo_Kern.Attitude.Is_Unit (C.Attitude) then
+                  Status := Bad_Value;
+                  Bad_Index := Idx - 4;   --  first attitude value of this slot
+               end if;
                Take_Rate (C.Rates.X);
                Take_Rate (C.Rates.Y);
                Take_Rate (C.Rates.Z);

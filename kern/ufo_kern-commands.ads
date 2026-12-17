@@ -1,0 +1,55 @@
+--  The one command path. Local input, network input, AI decisions and
+--  replays all become Command values; Validate decides, Apply changes the
+--  world. Nothing else changes a world.
+with Ufo_Kern.Worlds; use Ufo_Kern.Worlds;
+
+package Ufo_Kern.Commands with SPARK_Mode, Pure is
+
+   type Command_Kind is
+     (Noop,
+      Set_Translation,      --  P1..P3: wanted velocity in the craft frame, um per tick
+      Set_Rotation,         --  P1..P3: turn rates in the craft frame, Q30 rad per tick
+      Hold_Station,         --  stop moving and turning
+      Set_Slot_Controller,  --  P1: 0 Empty, 1 Human, 2 AI (lobby, host only)
+      Set_Destination,      --  P1..P3: world position; P4: 0 in the air, 1 on the surface
+      Toggle_Auto,          --  Manual <-> Auto (needs a destination)
+      Toggle_Flight_Test);  --  Manual <-> Flight_Test; stopping marks the export ready
+
+   type Command is record
+      Slot           : I64;   --  raw slot number from outside; checked by Validate
+      Kind           : Command_Kind;
+      P1, P2, P3, P4 : I64;
+   end record;
+
+   type Source_Kind is (From_Human, From_AI);
+
+   type Refusal is
+     (None,                  --  accepted
+      Bad_Slot,              --  slot number outside 1 .. 6
+      Empty_Slot,            --  nobody controls this slot
+      Wrong_Controller,      --  the source does not control this slot
+      Out_Of_Range,          --  a parameter is outside its range
+      Computer_Has_Control,  --  manual command while Auto or Flight_Test flies
+      No_Destination,        --  Auto needs a destination
+      Mode_Busy,             --  the other automatic mode is running
+      Last_Occupied_Slot);   --  the last occupied slot cannot be emptied
+
+   Max_Commands : constant := 64;   --  per tick
+   type Command_List is array (Positive range <>) of Command;
+
+   function Validate (W : World; C : Command; Source : Source_Kind) return Refusal;
+
+   -- INV: Slot_Switch_Keeps_Craft
+   --  Switching a slot between Human and AI keeps its craft exactly; only a
+   --  change from or to Empty gives the slot a fresh craft.
+
+   -- INV: Mode_Toggle_Returns_Manual
+   --  Toggle_Auto and Toggle_Flight_Test each switch to their mode and back to
+   --  Manual; on the way back the craft holds station, and stopping a flight
+   --  test marks its export ready.
+   procedure Apply (W : in out World; C : Command)
+     with Pre  => Validate (W, C, From_Human) = None or else Validate (W, C, From_AI) = None,
+          Post => W.Tick = W.Tick'Old and then W.Seed = W.Seed'Old
+                  and then Occupied (W) >= 1;
+
+end Ufo_Kern.Commands;

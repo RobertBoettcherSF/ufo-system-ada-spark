@@ -29,7 +29,8 @@ package Ufo_Kern.Save with SPARK_Mode, Pure is
    -- INV: Bounds_Hold
    --  Every decoded value is checked against its range (Bad_Value, with the
    --  1-based value index in Bad_Index); a world with no occupied slot is
-   --  refused too. Step keeps every value inside the same ranges.
+   --  refused too, and so is an attitude that is not of unit length
+   --  (Ufo_Kern.Attitude.Is_Unit). Step keeps every value inside the same ranges.
    procedure Decode (Data      : Encoded_World;
                      W         : out World;
                      Status    : out Decode_Status;

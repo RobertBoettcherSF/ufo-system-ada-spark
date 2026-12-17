@@ -1,0 +1,137 @@
+with Ufo_Base.Rng;
+with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
+with Ufo_Kern.Attitude;
+
+package body Ufo_Kern.Commands with SPARK_Mode is
+
+   function In_Coord (V : I64) return Boolean is (V in Coord'First .. Coord'Last);
+
+   function Validate (W : World; C : Command; Source : Source_Kind) return Refusal is
+   begin
+      if C.Slot not in 1 .. Max_Slots then
+         return Bad_Slot;
+      end if;
+      declare
+         L : Slot renames W.Slots (Slot_Index (C.Slot));
+         M : constant Flight_Mode := L.Ship.Mode;
+      begin
+         if C.Kind = Set_Slot_Controller then
+            if Source /= From_Human then
+               return Wrong_Controller;
+            elsif C.P1 not in 0 .. 2 then
+               return Out_Of_Range;
+            elsif C.P1 = 0 and then L.Kind /= Empty and then Occupied (W) = 1 then
+               return Last_Occupied_Slot;
+            end if;
+            return None;
+         end if;
+         if L.Kind = Empty then
+            return Empty_Slot;
+         elsif (Source = From_Human) /= (L.Kind = Human) then
+            return Wrong_Controller;
+         end if;
+         case C.Kind is
+            when Noop | Set_Slot_Controller =>
+               return None;
+            when Set_Translation =>
+               if M /= Manual then
+                  return Computer_Has_Control;
+               elsif abs C.P1 > Demand_Limit or else abs C.P2 > Demand_Limit
+                 or else abs C.P3 > Demand_Limit
+               then
+                  return Out_Of_Range;
+               end if;
+               return None;
+            when Set_Rotation =>
+               if M /= Manual then
+                  return Computer_Has_Control;
+               elsif abs C.P1 > Rate_Limit or else abs C.P2 > Rate_Limit
+                 or else abs C.P3 > Rate_Limit
+               then
+                  return Out_Of_Range;
+               end if;
+               return None;
+            when Hold_Station =>
+               return (if M /= Manual then Computer_Has_Control else None);
+            when Set_Destination =>
+               if M = Flight_Test then
+                  return Mode_Busy;
+               elsif not (In_Coord (C.P1) and then In_Coord (C.P2) and then In_Coord (C.P3))
+                 or else C.P4 not in 0 .. 1
+               then
+                  return Out_Of_Range;
+               end if;
+               return None;
+            when Toggle_Auto =>
+               if M = Flight_Test then
+                  return Mode_Busy;
+               elsif M = Manual and then not L.Ship.Has_Destination then
+                  return No_Destination;
+               end if;
+               return None;
+            when Toggle_Flight_Test =>
+               return (if M = Auto then Mode_Busy else None);
+         end case;
+      end;
+   end Validate;
+
+   procedure Apply (W : in out World; C : Command) is
+      S : constant Slot_Index := Slot_Index (C.Slot);
+      L : Slot renames W.Slots (S);
+      K : Controller_Kind;
+      V : U64;
+
+      procedure Hold is
+      begin
+         L.Ship.Demand := Zero_Speed;
+         L.Ship.Rates := Zero_Rate;
+      end Hold;
+   begin
+      case C.Kind is
+         when Noop =>
+            null;
+         when Set_Translation =>
+            L.Ship.Demand := Ufo_Kern.Attitude.To_World (L.Ship.Attitude, (C.P1, C.P2, C.P3));
+         when Set_Rotation =>
+            L.Ship.Rates := (C.P1, C.P2, C.P3);
+         when Hold_Station =>
+            Hold;
+         when Set_Slot_Controller =>
+            K := Controller_Kind'Val (C.P1);
+            if K /= L.Kind and then (K = Empty or else L.Kind = Empty) then
+               L.Ship := New_Craft (S);
+            end if;
+            L.Kind := K;
+         when Set_Destination =>
+            L.Ship.Has_Destination := True;
+            L.Ship.Destination := (C.P1, C.P2, C.P3);
+            L.Ship.Dest_Kind := Destination_Kind'Val (C.P4);
+            if L.Ship.Mode = Auto then
+               L.Ship.Phase := Cruise;
+            end if;
+         when Toggle_Auto =>
+            Hold;
+            if L.Ship.Mode = Manual then
+               L.Ship.Mode := Auto;
+               L.Ship.Phase := Cruise;
+            else
+               L.Ship.Mode := Manual;
+               L.Ship.Phase := Idle;
+            end if;
+         when Toggle_Flight_Test =>
+            Hold;
+            if L.Ship.Mode = Manual then
+               Ufo_Base.Rng.Next (W.Rng_State, V);
+               L.Ship.Mode := Flight_Test;
+               L.Ship.Test_Seed := V;
+               L.Ship.Test_Ticks := 0;
+               L.Ship.Test_Samples := 0;
+               L.Ship.Export_Ready := False;
+            else
+               L.Ship.Mode := Manual;
+               L.Ship.Export_Ready := True;
+            end if;
+      end case;
+   end Apply;
+
+end Ufo_Kern.Commands;
