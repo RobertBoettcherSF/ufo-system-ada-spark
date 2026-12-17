@@ -1,5 +1,6 @@
 with Ada.Text_IO;
 with Ada.Exceptions;
+with Ada.Command_Line;
 
 package body Ufo_System_Tests is
 
@@ -78,6 +79,7 @@ package body Ufo_System_Tests is
       
       if Stats.Failed > 0 or Stats.Errors > 0 then
          IO.Put_Line("RESULT: FAILED");
+         Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
       else
          IO.Put_Line("RESULT: ALL TESTS PASSED");
       end if;
