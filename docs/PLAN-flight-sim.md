@@ -1,6 +1,6 @@
 # Plan: first-person UFO flight simulation (plain Ada to WASM)
 
-Status: approved by Robert 2026-12-17 (plan and M1). Commits stay local until Robert says push.
+Status: plan and M1 approved by Robert 2026-12-17; section 10 (M2) waits for his Go. Commits stay local until Robert says push.
 Language: English. Working title: "UFO System" (repo name only; the title is cleared by Robert before any listing).
 
 ## 0. Goal and constraints in one page
@@ -82,7 +82,9 @@ Everything that changes the World is a Command (a fixed-size record: slot, tick,
 - When the nose turns, the world turns in the window; the flight-path marker stays on the velocity direction and shows the separation between "where the nose points" and "where the craft goes".
 - Numerical drift of the quaternion is corrected by a deterministic integer re-normalisation each tick; a test bounds the drift after one million ticks.
 
-### 2.3 Sea, sky, low flight
+### 2.3 Craft shape, sea, sky, low flight
+- The craft is a sphere first (Robert, 2026-12-17): one radius, stored in the Craft record in micrometres. Surface contact, craft-to-craft proximity and the hull model all use this sphere. The rendered hull and the cockpit window ring are drawn from the same radius.
+- Archimedean solids are an optional later step: they change only the rendered hull and, if wanted, the split of the hull into damage zones (one zone per face). Collision stays on the enclosing sphere unless Robert decides otherwise.
 - Sea surface height is a pure function of (seed, x, y, tick) from layered integer sine terms. Clouds are a deck between two altitudes with a density function; above the deck the sky is clear.
 - Surface contact is a defined game rule, not a clamp: contact produces a Surface_Contact event, hull damage from the normal speed component, a reflected normal velocity with a fixed restitution, and a splash flag for the renderer. Hull reaching 0 is the Destroyed state (defined, serialisable); nothing keeps the hull at 1.
 - Low-altitude dash mode adds a radar-altitude readout and a proximity warning level.
@@ -180,3 +182,75 @@ Order is fixed: desktop first (M5 and its tests), then mobile (M9), then the tri
 - The scene shader and the Ada sea height function agree only approximately; contact uses the Ada function only.
 - Phone GPU budget: the sea and cloud shaders have a quality knob chosen by the player (not by hidden detection).
 - Both reference papers are cited in docs/REFERENCES.md (title, number, public release page). Their text is not in the repo; the model is written in our own words.
+
+## 10. M2 in detail: deterministic kernel (plan for Robert's Go)
+
+Goal: a kernel that holds the whole game state in integers, advances it in fixed ticks through one command path, saves and loads it bit-exactly, and proves its named contracts with tests. No rendering, no browser, no warp yet.
+
+### 10.1 Decisions taken for M2
+- Units inside the kernel: position in micrometres; velocity in micrometres per tick and acceleration in micrometres per tick squared (a tick is 1/64 s). With per-tick units the position update is an exact integer addition; m/s, knots and km/h exist only at the display boundary. Example: 120 knots is about 964 506 um per tick.
+- Attitude: unit quaternion with Q30 components; body rates in Q30 radians per tick. Integration uses the quaternion product only (no sine or cosine in M2), followed by a deterministic integer re-normalisation. Trigonometry for the instruments comes with M5.
+- Value bounds that rule out overflow (needed because wasm runs with -gnatp): |position| <= 2**52 um, |velocity| <= 2**36 um per tick, quaternion components within +-2**30. Every arithmetic subprogram has a precondition with these bounds; the native -gnata runs check them.
+- No exceptions in kernel interfaces: Decode and command validation return a status value (wasm cannot propagate exceptions).
+- AI slots: the kernel calls the AI inside Step for every AI slot, from the World alone. Only human commands are logged, sent over the network or stored with a save; a replay re-runs the AI and reaches the same hash. M2 ships one AI profile (Idle: hold station); Patrol and Follow come with M3.
+- Legacy code: kern/ is written fresh. The old package Ufo_System, the old terminal app and the old tests are removed in one commit at the end of M2, after the new headless tool covers the smoke run. Nothing of their rules is carried over (see docs/AUDIT-legacy.md).
+- Craft shape: sphere (2.3). The radius is an own tuned value in a data constant with a one-line reason.
+
+### 10.2 Packages and files
+- base/ufo_base.ads (root), base/ufo_base-ints.ads/.adb: Floor_Div, Isqrt, Mul_Div with overflow preconditions.
+- base/ufo_base-hash.ads/.adb: 64-bit FNV-1a over bytes (modular arithmetic, own implementation).
+- base/ufo_base-rng.ads/.adb: own 64-bit pseudo-random generator; its state is part of the World.
+- base/ufo_base-codec.ads/.adb: little-endian byte writer and reader over a fixed buffer, with a status result.
+- kern/ufo_kern.ads: root with format version, tick length, bounds.
+- kern/ufo_kern-units.ads: integer unit types and display conversions.
+- kern/ufo_kern-vectors.ads/.adb: 3-vectors with bounded add, subtract, scale.
+- kern/ufo_kern-attitude.ads/.adb: quaternion product, rotate a vector, integrate rates, re-normalise.
+- kern/ufo_kern-craft.ads: Craft record (sphere radius, position, velocity, demanded velocity, attitude, body rates, hull).
+- kern/ufo_kern-world.ads/.adb: World (version, tick, seed, rng state, wind vector, 6 slots), Slot (controller kind Empty, Human or AI; AI profile; Craft), New_World.
+- kern/ufo_kern-commands.ads/.adb: Command record and Validate (M2 kinds: Set_Translation, Set_Rotation, Hold_Station, Set_Slot_Controller, Noop).
+- kern/ufo_kern-events.ads: bounded event list per step with a dropped counter (Refused with reason, Slot_Changed).
+- kern/ufo_kern-ai.ads/.adb: Decide (World, Slot) for the Idle profile.
+- kern/ufo_kern-step.ads/.adb: Step (World, Commands) -> World, Events.
+- kern/ufo_kern-save.ads/.adb: Encode, Decode, Hash.
+- app/ufo_cli.adb: headless tool. Reads a command script (seed, slots, tick-stamped commands), runs it, prints one line with tick and hash per checkpoint; can save and load.
+- tools/inv_check.adb: the bidirectional contract check.
+- tests/kern_tests.adb (+ small own framework with exit status), tests/fixtures/*.script and *.expect, tests/fixtures/inv/ (good and broken examples for inv_check).
+- docs/kern-vertraege.md: one row per INV: name, package, meaning, test.
+
+### 10.3 Contracts introduced in M2 (each as -- INV: Name in a kern spec, a row in docs/kern-vertraege.md and a test Test_Inv_<Name>)
+Tick_Is_Exact, Command_Order, Roundtrip_Identity, Format_Version_Checked, Slot_Switch_Keeps_Craft, Interlock_Refuses_Cleanly, Attitude_Unit_Length, Rotation_Leaves_Trajectory, Replay_Same_Hash, Bounds_Hold. (No_Aero_Force, Velocity_Continuity and surface contact come with the flight model in M3; metric and energy contracts in M6.)
+
+### 10.4 Order of work (each step: failing test committed first, then the code that makes it pass)
+1. inv_check with fixtures: a broken fixture must fail, a good one must pass. Wire it into run-tests.sh.
+2. base: integer helpers, hash, rng, codec (test vectors computed by hand in the test comments).
+3. World, Craft and Slots with New_World; Encode, Decode and Hash; version and range refusal (Roundtrip_Identity, Format_Version_Checked, Bounds_Hold).
+4. Commands, Validate, Events and Step with position integration and Idle AI (Tick_Is_Exact, Command_Order, Interlock_Refuses_Cleanly, Slot_Switch_Keeps_Craft).
+5. Attitude: quaternion integration and re-normalisation, drift bound over 1 000 000 ticks (Attitude_Unit_Length, Rotation_Leaves_Trajectory).
+6. ufo_cli and golden fixtures: the same script gives the same hash lines on GNAT 12.3 and GNAT 14; save in the middle, load, continue: same final hash (Replay_Same_Hash).
+7. Remove the legacy package, terminal app and tests; README, GLOSSARY and kern-vertraege.md updated; run-tests.sh and all gates green on both compilers with 0 warnings.
+
+Gates after M2: gnat12, gnat14, docs, inv. The wasm gate starts in M4.
+
+## 11. Gauge designs from the studio mockups (port in M5)
+
+Source: the studio's ui-mockups repository (MIT, Robert's own, made before the current rules, plain HTML and JS). Only the designs are used as a reference. The gauges are rebuilt from scratch as Ada draw lists under the current rules; no HTML, CSS, JS, images or preview files are copied, and no third-party code from its vendor folder is used.
+
+| Mockup screen | Design reference | Our instrument |
+| --- | --- | --- |
+| cockpit-flight-display | airspeed arc | ground speed and apparent airspeed arc |
+| cockpit-flight-display | altitude bar | radar and barometric altitude tape |
+| cockpit-flight-display | thrust bar | throttle and dimension-throttle bars |
+| cockpit-flight-display | four attitude dials | pitch, roll, yaw and spin angle dials |
+| cockpit-flight-display | 14-channel bar graph | warp panel bars (K, g00, g11, clock ratio, n, energy rate, stability) |
+| cockpit-flight-display | trajectory curve | flight-path and closure plot |
+| bridge-reactors | core ring gauge | reactor energy ring with time-to-empty |
+| bridge-reactors | temperature, coolant and load readouts | core temperature, heat load, hardening readouts |
+| bridge-reactors | multi-arc load gauges | bubble stability margin and hull load arcs |
+| bridge-reactors | alert column | event and warning column |
+| craft-schematic-display | wireframe, power bus, energy bars | sphere craft schematic with hull state and energy budget |
+| probe-grapple | reticle and alignment rings | scan reticle and auto-track lock box |
+| drone-console | heading, altitude, speed, attitude, battery readouts | numeric readout strip (its map view and online map tiles are third party and are not used) |
+
+Notes:
+- Fonts: the mockups name commercial and system font families in their CSS (for example a named commercial display face). We depend on no named font: instrument text uses an own stroke glyph set drawn by the Ada draw lists, and page text uses the generic sans-serif family.
+- The Ada core of the mockups (package UIM.Ship) produces scripted demo values from a tick counter; it has no state, commands or saves. It is a reference for the "integers in small units, JS only draws" pattern only; nothing of it is reused in kern.
