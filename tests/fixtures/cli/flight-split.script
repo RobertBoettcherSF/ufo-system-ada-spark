@@ -1,0 +1,28 @@
+# Same run as flight.script, saved at tick 150 and loaded into a fresh world.
+# The output must be identical to flight.script (contract Replay_Same_Hash).
+new 42 HHEHEA
+cmd 0 1 translate 50000 0 1000
+cmd 0 2 rotate 0 0 30000
+cmd 5 1 rotate 1000 2000 3000
+cmd 9 3 translate 5 5 5
+cmd 20 1 flighttest
+cmd 40 2 controller 2
+cmd 60 1 flighttest
+cmd 61 1 destination 1000000 2000000 0 1
+cmd 62 1 auto
+cmd 63 1 translate 1 1 1
+cmd 100 1 auto
+cmd 101 1 translate -70000 20000 0
+cmd 150 4 flighttest
+cmd 151 2 controller 1
+cmd 152 2 translate 0 9000 0
+cmd 200 4 flighttest
+cmd 250 1 hold
+cmd 260 9 noop
+run 150
+hash
+save obj/native/flight-mid.save
+new 1 AAAAAA
+load obj/native/flight-mid.save
+run 300
+hash

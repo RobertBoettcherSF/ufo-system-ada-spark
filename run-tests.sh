@@ -26,6 +26,14 @@ build tests/kern_tests.adb kern_tests
 tail -1 obj/native/kern.log
 echo "kern ok"
 ./obj/native/inv_check kern docs/kern-vertraege.md tests
+# Script runner: golden hashes (same on every compiler) and save/load in the middle of a run.
+build app/ufo_cli.adb ufo_cli
+for s in flight flight-split; do
+  ./obj/native/ufo_cli tests/fixtures/cli/$s.script > obj/native/$s.out 2>&1 || { cat obj/native/$s.out; echo "ufo_cli failed on $s.script" >&2; exit 1; }
+done
+cmp -s obj/native/flight.out obj/native/flight-split.out || { diff obj/native/flight.out obj/native/flight-split.out >&2; echo "save/load mid-run changed the hash" >&2; exit 1; }
+cmp -s obj/native/flight.out tests/fixtures/cli/flight.expect || { diff tests/fixtures/cli/flight.expect obj/native/flight.out >&2; echo "hashes differ from the golden file" >&2; exit 1; }
+echo "cli hashes ok: golden match, save/load mid-run keeps the hash"
 build tests/run_tests.adb run_tests
 echo "build ok: tests (0 warnings)"
 build tests/verdict_probe.adb verdict_probe
