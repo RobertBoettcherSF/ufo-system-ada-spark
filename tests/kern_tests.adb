@@ -148,7 +148,7 @@ procedure Kern_Tests is
       W.Slots (4).Ship.Hull := 0;
       W.Slots (4).Ship.Mode := Auto;
       W.Slots (4).Ship.Has_Destination := True;
-      W.Slots (4).Ship.Destination := (5, 6, -8);
+      W.Slots (4).Ship.Destination := (5, 6, 8);
       W.Slots (4).Ship.Dest_Kind := On_Surface;
       W.Slots (4).Ship.Phase := Landed;
       W.Slots (6).Ship.Mode := Flight_Test;
@@ -156,6 +156,25 @@ procedure Kern_Tests is
       W.Slots (6).Ship.Test_Ticks := Test_Count'Last;
       W.Slots (6).Ship.Test_Samples := 3;
       W.Slots (6).Ship.Export_Ready := True;
+      W.Slots (6).Ship.Prog_Rng := 16#0123_4567_89AB_CDEF#;
+      W.Slots (6).Ship.Man_Kind := Manoeuvre_Kind'Last;
+      W.Slots (6).Ship.Man_Step := 77;
+      W.Slots (6).Ship.Man_Par := [0, 1, 65_534, 65_535];
+      W.Slots (6).Ship.Profile := Test;
+      W.Slots (2).Ship.Accel_State := (Accel'First, 0, Accel'Last);
+      W.Slots (2).Ship.Hull_Accel := (Delta_V'Last, Delta_V'First, 9);
+      W.Slots (2).Ship.Rate_Target := (Rate'Last, -5, 0);
+      W.Slots (2).Ship.Rate_Accel := (Rate_Delta'First, 1, Rate_Delta'Last);
+      W.Slots (2).Ship.Shape := Hull_Shape'Last;
+      W.Slots (2).Ship.Heading_X := 0;
+      W.Slots (2).Ship.Heading_Y := -Q_One;
+      W.Slots (2).Ship.Low_Observability := True;
+      W.Slots (2).Ship.Detection_Range := Detection_Distance'Last;
+      W.Slots (2).Ship.Sensors := [Radar => Normal, Infrared => Invisible, Optical => Glitch];
+      W.Slots (4).Ship.Leader := 1;
+      W.Slots (4).Ship.Place := Rear;
+      W.Slots (4).Ship.Leader_At := At_Front;
+      W.Slots (4).Ship.Spacing := Spacing_Range'Last;
       return W;
    end Busy_World;
 
@@ -201,6 +220,9 @@ procedure Kern_Tests is
       Put_Value (Data, 2, Format_Version - 1);
       Decode (Data, W, St, Bad);
       Check (St = Bad_Version, "an older version is refused");
+      Put_Value (Data, 2, 1);
+      Decode (Data, W, St, Bad);
+      Check (St = Bad_Version and then Bad = 2, "version 1 saves (before M3) are refused, not converted");
       Encode (Busy_World, Data);
       Data (1) := Data (1) xor 1;
       Decode (Data, W, St, Bad);
@@ -212,8 +234,18 @@ procedure Kern_Tests is
       Data : Encoded_World;
       St   : Decode_Status;
       Bad  : Natural;
-      Hull_1 : constant := Header_Values + 20;   --  hull of slot 1
-      Pos_X_2 : constant := Header_Values + Slot_Values + 4;   --  position x of slot 2
+      Hull_1  : constant Positive := Index (1, F_Hull);
+      Pos_X_2 : constant Positive := Index (2, F_Position);
+
+      --  Encodes Busy_World, writes V at index I and expects the refusal
+      --  of that value at I.
+      procedure Refused_At (I : Positive; V : I64; What : String) is
+      begin
+         Encode (Busy_World, Data);
+         Put_Value (Data, I, V);
+         Decode (Data, W, St, Bad);
+         Check (St = Bad_Value and then Bad = I, What);
+      end Refused_At;
    begin
       Start ("Inv_Bounds_Hold");
       Encode (Busy_World, Data);
@@ -240,9 +272,25 @@ procedure Kern_Tests is
       Decode (Data, W, St, Bad);
       Check (St = Bad_Value and then Bad = Header_Values + 1, "an unknown controller kind is refused");
       Encode (Busy_World, Data);
-      Put_Value (Data, Header_Values + 13, Q_One / 2);   --  attitude w of slot 1
+      Put_Value (Data, Index (1, F_Attitude), Q_One / 2);
       Decode (Data, W, St, Bad);
-      Check (St = Bad_Value and then Bad = Header_Values + 13, "an attitude that is not of unit length is refused");
+      Check (St = Bad_Value and then Bad = Index (1, F_Attitude), "an attitude that is not of unit length is refused");
+      Refused_At (Index (3, F_Shape), Hull_Shape'Pos (Hull_Shape'Last) + 1, "an unknown hull shape is refused");
+      Refused_At (Index (1, F_Position) + 2, Sector_Top + 1, "a height above the sector top is refused");
+      Refused_At (Index (1, F_Position) + 2, -Sea_Bound - 1, "a height below any sea is refused");
+      Refused_At (Index (2, F_Accel) + 1, Accel'Last + 1, "a motion-law acceleration out of range is refused");
+      Refused_At (Index (6, F_Man_Par) + 3, 65_536, "a manoeuvre parameter above 65535 is refused");
+      Refused_At (Index (1, F_Sensors) + 1, 4, "an unknown sensor response is refused");
+      Refused_At (Index (2, F_Heading), Q_One / 2, "a heading that is not of unit length is refused");
+      Refused_At (Index (4, F_Leader), 4, "a craft cannot lead its own formation");
+      Encode (Busy_World, Data);
+      Put_Value (Data, Index (1, F_Spacing), 5_000_000);
+      Decode (Data, W, St, Bad);
+      Check (St = Bad_Value and then Bad = Index (1, F_Leader), "a spacing without a leader is refused at the leader index");
+      Encode (Busy_World, Data);
+      Put_Value (Data, Index (4, F_Spacing), 999_999);
+      Decode (Data, W, St, Bad);
+      Check (St = Bad_Value and then Bad = Index (4, F_Leader), "a spacing below 1 m is refused");
       declare
          E : Event_List;
       begin
