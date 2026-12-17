@@ -31,5 +31,13 @@ else
   echo "note: private deny-list not found, only the generic name pattern was checked" >&2
 fi
 
+# Required documents; no line-number links (#L...) in any markdown file.
+for f in CONTRIBUTING.md docs/GLOSSARY.md docs/REFERENCES.md docs/AUDIT-legacy.md docs/PLAN-flight-sim.md; do
+  [ -f "$f" ] || fail "missing $f"
+done
+if git grep -n -E '#L[0-9]' -- '*.md' >&2; then fail "a markdown file links to a line number (#L...)"; fi
+# The references file lists links only for the two cited papers and bundles no document.
+if git ls-files | grep -q -i -E '\.(pdf|docx?)$'; then fail "a PDF or Word file is tracked; the reference papers must not be bundled"; fi
+
 [ "$bad" = 0 ] || exit 1
 echo "docs ok"
