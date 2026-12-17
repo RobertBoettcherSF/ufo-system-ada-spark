@@ -445,10 +445,9 @@ Robert left the format to us; the small sister telemetry format is decided, the 
 
 ### 13.12 Open questions for Robert
 
-1. The Test performance profile at witness scale (at least about 11 g of hull acceleration) as an option, with Standard as the default: our proposal, waiting for Robert's go.
-2. Go for implementing M3.
+None for M3. Robert gave the go on 2026-12-17 ("M3 OK"): the Test profile (about 12 g of hull acceleration) is an option and Standard stays the default.
 
-Decided on 2026-12-17 and therefore no longer open: Landed is a hover just above the water with a disturbance zone; the recorder stays outside the World; the flight record sister format; the 150 km sector top; vehicle limits as a documented vehicle rule, not a clamp; Hold_Station covers the hover in hurricane-strength wind, so there is no second hover mode.
+Decided on 2026-12-17 and therefore no longer open: Landed is a hover just above the water with a disturbance zone; the recorder stays outside the World; the flight record sister format; the 150 km sector top; vehicle limits as a documented vehicle rule, not a clamp; Hold_Station covers the hover in hurricane-strength wind, so there is no second hover mode; the default hull is the cube in a sphere (13.2).
 
 ### 13.13 What stays out of the public repository
 
@@ -458,3 +457,22 @@ The hearing is cited only by its official title and an official link (docs/REFER
 ### 13.14 Open idea (not a requirement): escort or submerged companion
 
 Robert's idea for claim w: the whitewater beside the object might come from a second, hidden craft below the surface (perhaps cube-shaped). It fits the six slots: the companion is a second slot craft with the Low_Observability flag, flying under the leader below the sea surface with the Follow profile. Nothing in M3 depends on it. If Robert wants it later, it needs only a rule for flight below the sea surface (a medium rule like the one in 2.4) and a shape choice; the surface disturbance data of 13.5 can then come from either craft.
+
+### 13.15 As built (end of M3)
+
+All 27 new contracts exist as planned (39 in total, 49 kernel tests). Differences from 13.2 to 13.14 and notes for M4:
+
+- Packages: the formation rule got its own package, Ufo_Kern.Formation (planned inside Ufo_Kern.Manoeuvres), and the surface disturbance lives in Ufo_Kern.Guidance next to the hover rule (planned in Ufo_Kern.Sea).
+- Units of acceleration: the stored hull acceleration is the exact velocity change of one tick (micrometres per tick squared; 1 unit = 4096 um/s^2), and the felt load is in um/s^2 with standard gravity written exactly as 9 806 650 um/s^2. The planned 1/65536 unit was not needed, and gravity needs no tolerance test. The planned example "a descent at exactly g feels 0" is not pinned exactly, because g is not a whole number of tick units; the tests pin hover at rest (exactly 1 g toward the deck) and exact values for combined horizontal and vertical hull acceleration.
+- Profiles: Standard_Profile (acceleration 4 800 units, about 2 g; jerk 300 units per tick; 300 m/s) and Test_Profile (28 800 units, about 12 g; jerk 1 800; up to 2**26 um/tick). The names avoid a clash with Ada's package Standard. The limits are a vehicle rule: commands and demands are only checked, and decode refuses a stored acceleration above the profile limit.
+- Auto: the allowed speed is the smallest of the cruise speed, the square-root braking law and a linear term near the target; the linear term stops a hunting cycle that the pure square-root law showed in the prototype. Capture at 0.5 m and 1 m/s, then rest within 1 m (Arrives_Exactly and Auto_Arrives). Destination X and Y use the plain difference, not the shortest way around the wrapped sector.
+- Landing: the approach point is 30 m above mean sea, the descent is at most 10 m/s and follows the moving sea; Landed starts within 0.1 m of the hover height at a relative vertical speed of at most 0.5 m/s. The hover height is the local sea plus the outer sphere radius plus 1 m.
+- Destroyed is not a separate field: a hull of 0 means destroyed (Is_Destroyed). Damage is 1 hull point per m/s of downward speed at sea contact.
+- Set_Hull_Shape is accepted only at tick 0 (planned: an empty slot or a new game). The default hull changed during M3 (13.2, 2026-12-17).
+- Formation: the heading of the leader is updated only when one horizontal velocity component is at least 1 m/s; followers read the leader from the state before the tick's motion, so the slot order does not matter.
+- Sensors: Sensor_Effect is per sensor (radar, infrared, optical), each Normal, Invisible, Jammed or Glitch, instead of one None, Jam or Glitch value.
+- Recorder: 1 024 samples per test (about 4 minutes at 4 Hz); a full recorder stops the test with Recorder_Full. Channel FELT_FIELD is reserved for the field model and is 0. Apparent airspeed exists only as a recorder channel; no gauge reads it yet.
+- Export is a host function (ufo_cli export) over Ufo_Kern.Flight_Record, not a World command. ufo_cli saves the recorder after the world in the same file; a save without it still loads (the recorder then starts empty), a broken recorder section is refused.
+- ufo_cli gained the word craft (mode, phase, hull, position, velocity) for readable golden runs.
+- Golden runs (tests/fixtures/cli): flight (unchanged), autoland, flighttest (also compares the exported flight record after a save and load) and formation, each with a split twin that saves in the middle and loads into a fresh world. GNAT 12.3 and GNAT 14 give the same output.
+- Escort and companion craft (13.14) are not part of M3.

@@ -24,7 +24,7 @@ Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and 
 | Hull integrity | Remaining hull strength in percent. | Craft.Hull |
 | Flight mode | Who flies: the pilot (Manual), the computer to a destination (Auto) or the test programme (Flight_Test). | Ufo_Kern.Crafts.Flight_Mode |
 | Destination | A world position for Auto; on the surface it means Auto ends with a landing. | Craft.Destination, Destination_Kind |
-| Auto phase | Progress of Auto: Idle, Cruise, Approach, Landing, Landed (guidance from M3). | Ufo_Kern.Crafts.Auto_Phase |
+| Auto phase | Progress of Auto: Idle, Cruise, Approach, Landing, Landed . | Ufo_Kern.Crafts.Auto_Phase |
 | Flight test | Recorded test flight ("Auto 2"); stopping it marks the export ready. | Flight_Test, Test_Seed, Test_Samples, Export_Ready |
 | Computer pilot | AI that decides inside Step and is not logged. | Ufo_Kern.Pilots.Decide |
 | Save | The world as fixed 64-bit little-endian values with magic and format version. | Ufo_Kern.Save.Encode, Decode |
@@ -37,20 +37,22 @@ Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and 
 | Dimension throttle (planned) | The pilot's setting that drives the field stiffness. | Kern warp field |
 | Bubble radius and wall thickness (planned) | Size of the reshaped region and the thickness of its boundary. | Kern warp field |
 | Hull hardening (planned) | Level 0 to 3 that raises the heat the hull tolerates in medium transit. | Kern craft |
-| Witness estimate (planned) | A number taken from testimony: unmeasured and unverified; never used as a physical constant. | docs/PLAN-flight-sim.md, section 13 |
-| Performance profile (planned) | The craft's limits for acceleration, jerk, turn rate and turn acceleration: Standard or Test. | Kern craft, Set_Performance |
-| Hull acceleration (planned) | How fast the craft's coordinate velocity changes, in the world frame. | Kern crew |
-| Felt load (planned) | What a person standing on the deck feels: proper acceleration plus the rotation terms; kept separate from the hull acceleration. | Kern crew |
-| Manoeuvre (planned) | A pure rule from kind, parameters and step to a demand and turn rates; used by flight tests, AI and macros. | Kern manoeuvres |
-| Flight programme (planned) | The repeating list of manoeuvres a flight test draws from its test seed. | Kern manoeuvres |
-| Recorder (planned) | The kernel object that stores flight-test samples; it is not part of the World. | Kern recorder |
-| Flight record (planned) | The exported file of a flight test: header with seeds and channels, integer samples, CRC-32. | docs/FORMAT-flight-record.md |
+| Witness estimate | A number taken from testimony: unmeasured and unverified; never used as a physical constant. | docs/PLAN-flight-sim.md, section 13 |
+| Performance profile | The craft's limits for acceleration, jerk, turn rate and turn acceleration: Standard or Test. | Ufo_Kern.Motion, Set_Performance |
+| Hull acceleration | How fast the craft's coordinate velocity changes, in the world frame. | Ufo_Kern.Crafts.Hull_Accel |
+| Felt load | What a person standing on the deck feels: proper acceleration plus the rotation terms; kept separate from the hull acceleration. | Ufo_Kern.Crew |
+| Manoeuvre | A pure rule from kind, parameters and step to a demand and turn rates; used by flight tests, AI and macros. | Ufo_Kern.Manoeuvres |
+| Flight programme | The repeating list of manoeuvres a flight test draws from its test seed. | Ufo_Kern.Manoeuvres.Plan_Of |
+| Recorder | The kernel object that stores flight-test samples; it is not part of the World. | Ufo_Kern.Recorder |
+| Flight record | The exported file of a flight test: header with seeds and channels, integer samples, CRC-32. | docs/FORMAT-flight-record.md |
 | Hull shape | The form of the hull as data (kind plus dimensions): sphere, capsule, cube in sphere, flat square or a Platonic solid; chosen before the first tick. | Ufo_Kern.Shapes.Geometry, Craft.Shape |
 | Default hull | A 2.5 m cube (0.1 m wall, 2.3 m inside) in a clear sphere touching its corners, radius 2 165 064 um; decided 2026-12-17. | Ufo_Kern.Shapes.Default_Shape, Default_Radius |
 | Enclosing sphere | The sphere around any hull; the only geometry used for contact, hover clearance and the sector top. | Craft.Radius |
 | Standing room | Deck area with at least 2.0 m head room (1.87 m person plus 0.13 m). | Ufo_Kern.Shapes.Has_Standing_Room |
-| Sector top (planned) | The upper boundary of the flying area; a contact rule like the sea, not a clamp. | Kern sim |
-| Surface disturbance (planned) | The whitewater patch a hovering craft's field makes on the sea: centre, radius and intensity as data; drawn in M5. | Kern sea |
-| Low observability (planned) | A per-craft flag that later sensors read; it never changes motion. | Kern craft |
-| Detection range (planned) | A per-craft distance for future AI and multiplayer sensors; 0 means not set. | Kern craft |
-| Formation (planned) | Followers kept at fixed offsets in a leader's frame; the diamond option puts four craft at equal distances. | Kern manoeuvres, Formation_Diamond |
+| Sector top | The upper boundary of the flying area; a contact rule like the sea, not a clamp. | Ufo_Kern.Sector_Top, Ufo_Kern.Sim |
+| Surface disturbance | The whitewater patch a hovering craft's field makes on the sea: centre, radius and intensity as data; drawn in M5. | Ufo_Kern.Guidance.Disturbance_Of |
+| Low observability | A per-craft flag that later sensors read; it never changes motion. | Ufo_Kern.Crafts, Set_Low_Observability |
+| Detection range | A per-craft distance for future AI and multiplayer sensors; 0 means not set. | Ufo_Kern.Crafts, Set_Low_Observability |
+| Formation | Followers kept at fixed offsets in a leader's frame; the diamond option puts four craft at equal distances. | Ufo_Kern.Formation, Set_Formation |
+| Sensor effect | What one sensor (radar, infrared, optical) shows of a craft: normal, invisible, jammed or glitching; data only, read by later sensors. | Ufo_Kern.Crafts, Set_Sensor_Effect |
+| Computer profile | What a computer pilot does: Idle, Patrol (a loop of four waypoints) or Follow (keep a formation place). | Ufo_Kern.Worlds.AI_Profile |

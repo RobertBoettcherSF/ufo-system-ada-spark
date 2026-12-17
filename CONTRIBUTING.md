@@ -14,6 +14,10 @@ Short rules for everyone who changes this repository (people and bots).
 - No clamps and no fallbacks: a value that is out of range is refused with a clear error or turned into a defined event. It is never quietly corrected.
 - Every named contract in a kernel specification gets a comment line of the form  -- INV: Name  and is listed with its test in docs/kern-vertraege.md (introduced with the kernel).
 
+## Golden runs
+
+tests/fixtures/cli holds golden runs: <name>.script must print exactly <name>.expect, and <name>-split.script (the same run saved in the middle and loaded into a fresh world) must print it too. When a change is meant to change a hash, change the .expect file in the red commit and write old and new hash in its message. Check that GNAT 12.3 and GNAT 14 print the same.
+
 ## Design rules for the game
 
 - Game state is kept apart from rendering and input, can be saved as bytes, is deterministic and carries a format version.
