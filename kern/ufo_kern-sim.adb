@@ -53,6 +53,14 @@ package body Ufo_Kern.Sim with SPARK_Mode is
             Ship.Test_Ticks := Ship.Test_Ticks + 1;
             if Ship.Test_Ticks mod Sample_Interval = 0 then
                Ship.Test_Samples := Ship.Test_Samples + 1;
+               if Ship.Test_Samples = Record_Capacity then
+                  --  The record is full: the test stops itself, visibly.
+                  Ship.Mode := Manual;
+                  Ship.Export_Ready := True;
+                  Ship.Demand := Zero_Speed;
+                  Ship.Rate_Target := Zero_Rate;
+                  Note_World (S, Recorder_Full, Record_Capacity);
+               end if;
             end if;
          end if;
          if Ship.Leader /= 0 and then Ship.Mode /= Manual then

@@ -44,3 +44,8 @@ carries it too; the plain-Ada build checks those at run time (`-gnata`).
 | Spin_And_Rocking_Leave_Trajectory | Ufo_Kern.Manoeuvres | Axial_Spin and Rocking change only the attitude: with or without their turn rates the positions and velocities are the same. | Test_Inv_Spin_And_Rocking_Leave_Trajectory |
 | Formation_Holds | Ufo_Kern.Formation | In steady flight of the leader every follower sits on its diamond corner within 1 m; distances to the centre and between neighbours are equal within 2 m. | Test_Inv_Formation_Holds |
 | Sensor_Data_Never_Steers | Ufo_Kern.Crafts | Low_Observability, Detection_Range and the per-sensor responses never change position, velocity, attitude or any decision. | Test_Inv_Sensor_Data_Never_Steers |
+| Sample_Rate_Exact | Ufo_Kern.Recorder | A track holds exactly one sample per 16 test ticks; sample k is taken at test tick 16 k. | Test_Inv_Sample_Rate_Exact |
+| Recorder_Bounded_Visible | Ufo_Kern.Recorder | A track never holds more than Record_Capacity samples and never overwrites one; at the capacity the World stops the test with Recorder_Full and export ready. | Test_Inv_Recorder_Bounded_Visible |
+| Recorder_Matches_Replay | Ufo_Kern.Recorder | Saving world and recorder mid-test and loading both gives the same recorder and hashes as a straight run. | Test_Inv_Recorder_Matches_Replay |
+| Record_Roundtrip | Ufo_Kern.Flight_Record | Decoding an encoded flight record gives Ok, the same header and the same samples. | Test_Inv_Record_Roundtrip |
+| Record_Checked | Ufo_Kern.Flight_Record | A wrong size, magic, version, channel table, header value or any changed byte (CRC-32) is refused with its status. | Test_Inv_Record_Checked |

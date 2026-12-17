@@ -8,8 +8,11 @@
 --              performance shape formation aiprofile lowobs sensor
 --    run <tick>        step until the world reaches this tick
 --    hash              print "tick <t> hash <16 hex digits> refused <n>"
---    save <file>       write the world in the save format
+--    save <file>       write the world in the save format, then the recorder
 --    load <file>       read a save; a refused save stops the run
+--    record            print "record samples <n per slot> hash <recorder hash>"
+--    export <slot> <file>  write the flight record of that slot's last test
+--  The recorder observes every step (flight-test telemetry, outside the world).
 --  Commands are kept by the runner, so a load does not lose later commands.
 --  Any error prints "<script>:<line>: <message>" and exits with status 1.
 with Ada.Command_Line;
@@ -23,6 +26,8 @@ with Ufo_Kern.Worlds; use Ufo_Kern.Worlds;
 with Ufo_Kern.Commands; use Ufo_Kern.Commands;
 with Ufo_Kern.Sim; use Ufo_Kern.Sim;
 with Ufo_Kern.Save; use Ufo_Kern.Save;
+with Ufo_Kern.Recorder;
+with Ufo_Kern.Flight_Record;
 
 procedure Ufo_Cli is
    use Ada.Text_IO;
@@ -38,6 +43,9 @@ procedure Ufo_Cli is
    Count   : Natural := 0;
 
    W       : World := New_World (0, [1 => Human, others => Empty]);
+   type Set_Access is access Ufo_Kern.Recorder.Recorder_Set;
+   Rec     : constant Set_Access := new Ufo_Kern.Recorder.Recorder_Set;
+   type Bytes_Access is access Byte_Array;
    Started : Boolean := False;
    Refused : Natural := 0;
 
@@ -125,6 +133,7 @@ procedure Ufo_Cli is
                Fail ("the world reached its last tick");
             end if;
             Step (W, List (1 .. N), E);
+            Ufo_Kern.Recorder.Observe (Rec.all, W);
             for I in 1 .. E.Count loop
                if E.Items (I).Reason /= None then
                   Refused := Refused + 1;
@@ -134,46 +143,91 @@ procedure Ufo_Cli is
       end loop;
    end Run_To;
 
-   procedure Save_To (Path : String) is
+   procedure Write_File (Path : String; Data : Byte_Array) is
       use Ada.Streams;
-      Data : Encoded_World;
-      Raw  : Stream_Element_Array (1 .. Stream_Element_Offset (Encoded_Size));
-      F    : Stream_IO.File_Type;
+      Raw : Stream_Element_Array (1 .. Stream_Element_Offset (Data'Length));
+      F   : Stream_IO.File_Type;
    begin
-      Encode (W, Data);
       for I in Data'Range loop
-         Raw (Stream_Element_Offset (I)) := Stream_Element (Data (I));
+         Raw (Stream_Element_Offset (I - Data'First + 1)) := Stream_Element (Data (I));
       end loop;
       Stream_IO.Create (F, Stream_IO.Out_File, Path);
       Stream_IO.Write (F, Raw);
       Stream_IO.Close (F);
+   end Write_File;
+
+   procedure Save_To (Path : String) is
+      Size : constant Positive := Encoded_Size + Ufo_Kern.Recorder.Encoded_Size (Rec.all);
+      Data : constant Bytes_Access := new Byte_Array (1 .. Size);
+      Rest : constant Bytes_Access := new Byte_Array (1 .. Size - Encoded_Size);
+      Part : Encoded_World;
+   begin
+      Encode (W, Part);
+      Data (1 .. Encoded_Size) := Part;
+      Ufo_Kern.Recorder.Encode (Rec.all, Rest.all);
+      Data (Encoded_Size + 1 .. Size) := Rest.all;
+      Write_File (Path, Data.all);
    end Save_To;
 
    procedure Load_From (Path : String) is
       use Ada.Streams;
       use type Stream_IO.Count;
-      Data : Encoded_World;
-      Raw  : Stream_Element_Array (1 .. Stream_Element_Offset (Encoded_Size));
-      Last : Stream_Element_Offset;
+      use type Ufo_Kern.Recorder.Decode_Status;
       F    : Stream_IO.File_Type;
+      Size : Stream_IO.Count;
       St   : Decode_Status;
+      RSt  : Ufo_Kern.Recorder.Decode_Status;
       Bad  : Natural;
    begin
       Stream_IO.Open (F, Stream_IO.In_File, Path);
-      if Stream_IO.Size (F) /= Stream_IO.Count (Encoded_Size) then
+      Size := Stream_IO.Size (F);
+      if Size < Stream_IO.Count (Encoded_Size) or else Size > 2**28 then
          Stream_IO.Close (F);
          Fail ("save has the wrong size: " & Path);
       end if;
-      Stream_IO.Read (F, Raw, Last);
-      Stream_IO.Close (F);
-      for I in Data'Range loop
-         Data (I) := Byte (Raw (Stream_Element_Offset (I)));
-      end loop;
-      Decode (Data, W, St, Bad);
-      if St /= Ok then
-         Fail ("save refused: " & St'Image & " at value" & Bad'Image);
-      end if;
+      declare
+         Raw  : Stream_Element_Array (1 .. Stream_Element_Offset (Size));
+         Last : Stream_Element_Offset;
+         Data : constant Bytes_Access := new Byte_Array (1 .. Positive (Size));
+         Part : Encoded_World;
+      begin
+         Stream_IO.Read (F, Raw, Last);
+         Stream_IO.Close (F);
+         for I in Data'Range loop
+            Data (I) := Byte (Raw (Stream_Element_Offset (I)));
+         end loop;
+         Part := Data (1 .. Encoded_Size);
+         Decode (Part, W, St, Bad);
+         if St /= Ok then
+            Fail ("save refused: " & St'Image & " at value" & Bad'Image);
+         end if;
+         if Data'Length = Encoded_Size then
+            Ufo_Kern.Recorder.Clear (Rec.all);
+         else
+            declare
+               Rest : constant Bytes_Access := new Byte_Array (1 .. Data'Length - Encoded_Size);
+            begin
+               Rest.all := Data (Encoded_Size + 1 .. Data'Last);
+               Ufo_Kern.Recorder.Decode (Rest.all, Rec.all, RSt);
+               if RSt /= Ufo_Kern.Recorder.Ok then
+                  Fail ("recorder refused: " & RSt'Image);
+               end if;
+            end;
+         end if;
+      end;
    end Load_From;
+
+   procedure Export (Slot : I64; Path : String) is
+      T : Ufo_Kern.Recorder.Track renames Rec (Slot_Index (Slot));
+      H : constant Ufo_Kern.Flight_Record.Header :=
+        (World_Seed => W.Seed, Test_Seed => T.Test_Seed, Slot => Slot_Index (Slot),
+         First_Tick => T.First_Tick, Last_Tick => T.Last_Tick, Stop_Hash => World_Hash (W),
+         Over_Low => T.Over_Low, Over_High => T.Over_High, Count => T.Count);
+      Data : constant Bytes_Access := new Byte_Array (1 .. Ufo_Kern.Flight_Record.Size_Of (T.Count));
+   begin
+      Ufo_Kern.Flight_Record.Encode (H, T, Data.all);
+      Write_File (Path, Data.all);
+   end Export;
 
    procedure Do_Line (Line : String) is
       Words : Word_Array;
@@ -231,6 +285,7 @@ procedure Ufo_Cli is
                Fail ("at least one slot must be occupied");
             end if;
             W := New_World (U64'Value (Arg (2)), Kinds);
+            Ufo_Kern.Recorder.Clear (Rec.all);
             Started := True;
          exception
             when Constraint_Error =>
@@ -272,6 +327,23 @@ procedure Ufo_Cli is
          Need (1, 1);
          Put_Line ("tick" & W.Tick'Image & " hash " & Ufo_Base.Hash.Hex (World_Hash (W))
                    & " refused" & Refused'Image);
+      elsif Arg (1) = "record" then
+         Need (1, 1);
+         Put ("record samples");
+         for T of Rec.all loop
+            Put (T.Count'Image);
+         end loop;
+         Put_Line (" hash " & Ufo_Base.Hash.Hex (Ufo_Kern.Recorder.Recorder_Hash (Rec.all)));
+      elsif Arg (1) = "export" then
+         Need (3, 3);
+         declare
+            S : constant I64 := Number (Arg (2));
+         begin
+            if S not in 1 .. Max_Slots then
+               Fail ("slot must be 1 .. 6");
+            end if;
+            Export (S, Arg (3));
+         end;
       elsif Arg (1) = "save" then
          Need (2, 2);
          Save_To (Arg (2));

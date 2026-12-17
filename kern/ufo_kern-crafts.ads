@@ -60,7 +60,8 @@ package Ufo_Kern.Crafts with SPARK_Mode, Pure is
       X, Y, Z : Rate_Delta;
    end record;
 
-   Sample_Interval : constant := 16;  --  ticks between flight-test samples (4 Hz)
+   Sample_Interval : constant := 16;    --  ticks between flight-test samples (4 Hz)
+   Record_Capacity : constant := 1_024; --  samples per flight test (256 s); then the test stops
 
    type Craft is record
       Radius          : Radius_Range;    --  enclosing sphere (contact); fixed by Shape except for Sphere
