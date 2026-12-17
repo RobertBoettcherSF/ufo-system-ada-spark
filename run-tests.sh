@@ -26,4 +26,6 @@ grep -E '^(Total|Passed|Failed|Errors):' obj/native/tests.log | tr '\n' ' '; ech
 echo "tests ok"
 ./obj/native/main demo > obj/native/demo.log 2>&1 || { cat obj/native/demo.log; echo "demo FAILED" >&2; exit 1; }
 echo "demo ok"
+sh tests/cli_check.sh obj/native/main
+echo "cli ok"
 echo "smoke ok"
