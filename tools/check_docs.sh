@@ -16,5 +16,20 @@ done
 if grep -q -i 'apache' LICENSE; then fail "LICENSE mentions the Apache licence"; fi
 grep -q 'MIT' README.md || fail "README does not name the MIT licence"
 
+# Names: no aircraft designator and no name of an outside video or programme in any tracked file.
+# The generic pattern is in this file; the list of specific names stays outside the repo
+# (UFO_DENYLIST, default /workspace/cc/ufo-system-ada-spark-private/denylist.txt). If that file
+# is absent, only the generic pattern runs and the script says so.
+if git grep -n -E '[A-Z]/[A-Z]-[0-9][0-9]' -- . ':!tools/check_docs.sh' >/dev/null 2>&1; then
+  git grep -n -E '[A-Z]/[A-Z]-[0-9][0-9]' -- . ':!tools/check_docs.sh' >&2
+  fail "an aircraft designator appears in a tracked file"
+fi
+DENY=$(printenv UFO_DENYLIST || echo /workspace/cc/ufo-system-ada-spark-private/denylist.txt)
+if [ -f "$DENY" ]; then
+  if git grep -n -F -f "$DENY" -- . ':!tools/check_docs.sh' >&2; then fail "a denied name appears in a tracked file"; fi
+else
+  echo "note: private deny-list not found, only the generic name pattern was checked" >&2
+fi
+
 [ "$bad" = 0 ] || exit 1
 echo "docs ok"
