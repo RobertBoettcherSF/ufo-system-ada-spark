@@ -10,7 +10,7 @@ Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and 
 | World | The complete serialisable game state: tick, seed, generator state, wind, six slots. | Ufo_Kern.Worlds.World |
 | Seed | The explicit number a run starts from; kept in the world, every save and every export. | World.Seed |
 | Slot | One of six player positions; Empty, Human or AI. | Ufo_Kern.Worlds.Slot, Controller_Kind |
-| Craft | One sphere craft with its motion, mode and flight-test record. | Ufo_Kern.Crafts.Craft |
+| Craft | One craft with its motion, mode, hull shape and flight-test record. | Ufo_Kern.Crafts.Craft |
 | Command | The only way to change the World; used by local play, network play, the AI and replays. | Ufo_Kern.Commands.Command |
 | Refusal | The reason a command was not applied; the world stays unchanged. | Ufo_Kern.Commands.Refusal |
 | Interlock | A rule that refuses a command with a reason instead of changing it. | Ufo_Kern.Commands.Validate |
@@ -45,7 +45,10 @@ Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and 
 | Flight programme (planned) | The repeating list of manoeuvres a flight test draws from its test seed. | Kern manoeuvres |
 | Recorder (planned) | The kernel object that stores flight-test samples; it is not part of the World. | Kern recorder |
 | Flight record (planned) | The exported file of a flight test: header with seeds and channels, integer samples, CRC-32. | docs/FORMAT-flight-record.md |
-| Hull shape (planned) | The form of the hull as data: sphere, capsule, cube in sphere, flat square or a Platonic solid. | Kern shapes |
+| Hull shape | The form of the hull as data (kind plus dimensions): sphere, capsule, cube in sphere, flat square or a Platonic solid; chosen before the first tick. | Ufo_Kern.Shapes.Geometry, Craft.Shape |
+| Default hull | A 2.5 m cube (0.1 m wall, 2.3 m inside) in a clear sphere touching its corners, radius 2 165 064 um; decided 2026-12-17. | Ufo_Kern.Shapes.Default_Shape, Default_Radius |
+| Enclosing sphere | The sphere around any hull; the only geometry used for contact, hover clearance and the sector top. | Craft.Radius |
+| Standing room | Deck area with at least 2.0 m head room (1.87 m person plus 0.13 m). | Ufo_Kern.Shapes.Has_Standing_Room |
 | Sector top (planned) | The upper boundary of the flying area; a contact rule like the sea, not a clamp. | Kern sim |
 | Surface disturbance (planned) | The whitewater patch a hovering craft's field makes on the sea: centre, radius and intensity as data; drawn in M5. | Kern sea |
 | Low observability (planned) | A per-craft flag that later sensors read; it never changes motion. | Kern craft |

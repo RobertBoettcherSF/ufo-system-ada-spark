@@ -74,7 +74,8 @@ package Ufo_Kern.Save with SPARK_Mode, Pure is
    --  1-based value index in Bad_Index); a world with no occupied slot is
    --  refused too, and so is an attitude that is not of unit length
    --  (Ufo_Kern.Attitude.Is_Unit), a heading that is not of unit length
-   --  (same tolerance), a motion-law acceleration above Accel_Max of the
+   --  (same tolerance), a radius that does not belong to a fixed-size hull
+   --  shape (Ufo_Kern.Shapes), a motion-law acceleration above Accel_Max of the
    --  craft's profile, a height outside -Sea_Bound .. Sector_Top, and a
    --  formation entry that names the own slot or mixes "no leader" with a
    --  corner or spacing (or a leader without a corner or with a spacing

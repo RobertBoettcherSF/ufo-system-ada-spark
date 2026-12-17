@@ -20,8 +20,6 @@ package Ufo_Kern with SPARK_Mode, Pure is
    Rate_Limit     : constant := 2**26;  --  Q30 radians per tick, per axis
    Q_One          : constant := 2**30;  --  1.0 in Q30
 
-   Craft_Radius : constant := 4_000_000;  --  um (sphere of 4 m)
-   Deck_Drop    : constant := 1_000_000;  --  um; the flat deck lies 1 m below the centre
 
    --  Headwind of 120 knots (61.733 m/s) along -X, in um per tick.
    Default_Wind_X : constant := -964_583;

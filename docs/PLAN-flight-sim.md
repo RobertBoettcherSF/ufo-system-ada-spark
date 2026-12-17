@@ -83,6 +83,7 @@ Everything that changes the World is a Command (a fixed-size record: slot, tick,
 - Numerical drift of the quaternion is corrected by a deterministic integer re-normalisation each tick; a test bounds the drift after one million ticks.
 
 ### 2.3 Craft shape, sea, sky, low flight
+- Superseded on 2026-12-17 (Robert, decision in 13.2): the default hull is now a 2.5 m cube inside a clear sphere of radius 2.165 m (Ufo_Kern.Shapes). The two points below describe the M2 sphere, which stays available as the shape Sphere.
 - The craft is a sphere first (Robert, 2026-12-17): one radius, stored in the Craft record in micrometres. Surface contact, craft-to-craft proximity and the hull model all use this sphere. The rendered hull and the cockpit window ring are drawn from the same radius.
 - Interior: a flat deck 1.0 m below the centre of the 4 m sphere. Reason: then every point of the deck (diameter about 7.75 m) has at least 2.0 m headroom, enough for a 1.87 m person standing upright plus 0.13 m margin, and about 3 m below the deck remain for machinery. The cockpit view is taken at eye height 1.75 m above the deck.
 - Platonic solids (tetrahedron, cube, octahedron, dodecahedron, icosahedron) are an optional later step; the sphere stays the M2 shape. They change only the rendered hull and, if wanted, the split of the hull into damage zones (one zone per face). Collision stays on the enclosing sphere unless Robert decides otherwise.
@@ -334,6 +335,7 @@ Verified physics used by the model: standard gravity is exactly 9.80665 m/s^2; t
 - Save and export format version 2 (new fields). Version 1 is refused (Format_Version_Checked); there is no conversion (studio rule: no backward compatibility before a release).
 - Flight-test programmes draw from a per-craft generator that starts at the test seed, not from the world generator, so the order of slots cannot change a programme (Command_Order stays true).
 - The telemetry recorder is not part of the World (13.6).
+- Default hull, decided by Robert on 2026-12-17 (replaces the 4 m sphere of M2): as small as possible, a cube following the testimony, but big enough to stand upright and pass another crew member. A cube of 2.5 m outer edge with a 0.1 m wall (2.3 m inside; the deck is the cube floor, 1.15 m below the centre; a 1.87 m person has about 0.43 m above the head and two can pass) inside a clear sphere whose inner surface the cube corners touch. Sphere radius = half the space diagonal = 1.25 m * sqrt (3) = 2.165 063 5 m, stored as 2 165 064 um (rounded up, so the sphere encloses the corners). This is the upper end of the witness estimate of 1.5 to 4.5 m. The outer sphere radius is used for contact, the hover clearance and the sector top. Hull geometry is a data record (shape kind plus dimensions), so the capsule, the flat square, the free-radius sphere and the Platonic solids stay options (Set_Hull_Shape before the first tick).
 
 ### 13.3 Flight model in kern
 

@@ -63,7 +63,7 @@ package Ufo_Kern.Crafts with SPARK_Mode, Pure is
    Sample_Interval : constant := 16;  --  ticks between flight-test samples (4 Hz)
 
    type Craft is record
-      Radius          : Radius_Range;    --  enclosing sphere, used for contact
+      Radius          : Radius_Range;    --  enclosing sphere (contact); fixed by Shape except for Sphere
       Shape           : Hull_Shape;
       Position        : Position_Vec;
       Velocity        : Speed_Vec;       --  world frame
@@ -106,7 +106,8 @@ package Ufo_Kern.Crafts with SPARK_Mode, Pure is
      with Post => New_Craft'Result.Mode = Manual
                   and then New_Craft'Result.Attitude = Identity
                   and then New_Craft'Result.Velocity = Zero_Speed;
-   --  Start place: slot N is 100 m * (N - 1) along +X, 500 m up; a sphere of
-   --  4 m radius, Standard profile, heading +X, all sensors Normal.
+   --  Start place: slot N is 100 m * (N - 1) along +X, 500 m up; the default
+   --  hull of Ufo_Kern.Shapes (2.5 m cube in a clear sphere), Standard
+   --  profile, heading +X, all sensors Normal.
 
 end Ufo_Kern.Crafts;

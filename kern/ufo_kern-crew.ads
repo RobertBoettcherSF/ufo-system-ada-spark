@@ -21,20 +21,18 @@ package Ufo_Kern.Crew with SPARK_Mode, Pure is
       X, Y, Z : I64;
    end record;
 
-   Person_Middle : constant Point := (0, 0, -65_000);
-   --  middle of a standing person: deck 1 m below the centre, person 1.87 m tall
-   Person_Height : constant := 1_870_000;
+   function Person_Middle (C : Craft) return Point;
+   --  Middle of a standing person (1.87 m tall) on the deck of C's hull.
 
    function Felt (C : Craft; P : Point) return Felt_Vec
      with Pre => abs P.X <= 2**27 and then abs P.Y <= 2**27 and then abs P.Z <= 2**27;
 
-   function Deck_Edge (C : Craft) return I64;
-   --  Distance from the axis to the edge of the deck, um.
 
    type Crew_Load is record
       Middle    : Felt_Vec;   --  at Person_Middle
       Magnitude : I64;        --  length of Middle
-      Edge_Max  : I64;        --  largest length at eight points on the deck edge
+      Edge_Max  : I64;        --  largest length at eight points on the usable deck edge
+                              --  (round deck: every eighth turn; square deck: sides and corners)
       Head_Feet : I64;        --  length of the difference head minus feet
    end record;
 

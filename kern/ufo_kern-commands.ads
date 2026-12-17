@@ -14,7 +14,8 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
       Set_Destination,      --  P1..P3: world position; P4: 0 in the air, 1 on the surface
       Toggle_Auto,          --  Manual <-> Auto (needs a destination)
       Toggle_Flight_Test,   --  Manual <-> Flight_Test; stopping marks the export ready
-      Set_Performance);     --  P1: 0 Standard, 1 Test (Manual and at rest only)
+      Set_Performance,      --  P1: 0 Standard, 1 Test (Manual and at rest only)
+      Set_Hull_Shape);      --  P1: shape (Hull_Shape'Pos); P2: radius for Sphere, else 0 (tick 0 only)
 
    type Command is record
       Slot           : I64;   --  raw slot number from outside; checked by Validate
@@ -35,7 +36,8 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
       Mode_Busy,             --  the other automatic mode is running
       Last_Occupied_Slot,    --  the last occupied slot cannot be emptied
       Not_At_Rest,           --  the profile changes only while the craft rests
-      Craft_Destroyed);      --  the craft of this slot is destroyed
+      Craft_Destroyed,       --  the craft of this slot is destroyed
+      Not_New_Game);         --  the hull shape is chosen before the first tick only
 
    Max_Commands : constant := 64;   --  per tick
    type Command_List is array (Positive range <>) of Command;

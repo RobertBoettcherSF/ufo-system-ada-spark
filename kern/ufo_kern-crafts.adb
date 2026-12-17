@@ -1,8 +1,10 @@
+with Ufo_Kern.Shapes;
+
 package body Ufo_Kern.Crafts with SPARK_Mode is
 
    function New_Craft (Slot : Slot_Index) return Craft is
-     (Radius            => Craft_Radius,
-      Shape             => Sphere,
+     (Radius            => Ufo_Kern.Shapes.Default_Radius,
+      Shape             => Ufo_Kern.Shapes.Default_Shape,
       Position          => (X => (I64 (Slot) - 1) * 100_000_000, Y => 0, Z => 500_000_000),
       Velocity          => Zero_Speed,
       Accel_State       => (0, 0, 0),

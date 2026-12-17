@@ -2,6 +2,7 @@ with Ufo_Base.Rng;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Attitude;
 with Ufo_Kern.Motion;
+with Ufo_Kern.Shapes;
 with Ufo_Base.Ints;
 
 package body Ufo_Kern.Commands with SPARK_Mode is
@@ -77,6 +78,16 @@ package body Ufo_Kern.Commands with SPARK_Mode is
                return None;
             when Toggle_Flight_Test =>
                return (if M = Auto then Mode_Busy else None);
+            when Set_Hull_Shape =>
+               if W.Tick /= 0 then
+                  return Not_New_Game;
+               elsif C.P1 not in 0 .. Hull_Shape'Pos (Hull_Shape'Last)
+                 or else (if C.P1 = Hull_Shape'Pos (Sphere) then C.P2 not in 1_000_000 .. Radius_Range'Last
+                          else C.P2 /= 0)
+               then
+                  return Out_Of_Range;
+               end if;
+               return None;
             when Set_Performance =>
                if M /= Manual then
                   return Computer_Has_Control;
@@ -151,6 +162,10 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             end if;
          when Set_Performance =>
             L.Ship.Profile := Performance'Val (C.P1);
+         when Set_Hull_Shape =>
+            L.Ship.Shape := Hull_Shape'Val (C.P1);
+            L.Ship.Radius :=
+              Ufo_Kern.Shapes.Geometry_Of (L.Ship.Shape, (if C.P1 = Hull_Shape'Pos (Sphere) then C.P2 else 1)).Enclosing;
       end case;
    end Apply;
 

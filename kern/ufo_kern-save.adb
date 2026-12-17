@@ -4,6 +4,7 @@ with Ufo_Base.Ints;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Attitude;
 with Ufo_Kern.Motion;
+with Ufo_Kern.Shapes;
 
 package body Ufo_Kern.Save with SPARK_Mode => Off is
    --  Body outside SPARK for now (nested procedures with side effects);
@@ -221,6 +222,12 @@ package body Ufo_Kern.Save with SPARK_Mode => Off is
                C.Radius := V;
                Take (0, Hull_Shape'Pos (Hull_Shape'Last));
                C.Shape := Hull_Shape'Val (V);
+               if Status = Ok and then Ufo_Kern.Shapes.Fixed_Radius (C.Shape)
+                 and then C.Radius /= Ufo_Kern.Shapes.Geometry_Of (C.Shape, 1).Enclosing
+               then
+                  Status := Bad_Value;
+                  Bad_Index := Index (S, F_Radius);
+               end if;
                Take_Coord (C.Position.X);
                Take_Coord (C.Position.Y);
                Take (-Sea_Bound, Sector_Top);

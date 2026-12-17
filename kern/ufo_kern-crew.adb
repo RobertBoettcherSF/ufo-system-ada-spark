@@ -1,5 +1,6 @@
 with Ufo_Base.Ints; use Ufo_Base.Ints;
 with Ufo_Base.Trig;
+with Ufo_Kern.Shapes; use Ufo_Kern.Shapes;
 
 package body Ufo_Kern.Crew with SPARK_Mode is
 
@@ -65,26 +66,34 @@ package body Ufo_Kern.Crew with SPARK_Mode is
       return (Hull.X + Cx + Ex, Hull.Y + Cy + Ey, Hull.Z + Cz + Ez);
    end Felt;
 
-   function Deck_Edge (C : Craft) return I64 is
-     (Isqrt (C.Radius * C.Radius - Deck_Drop * Deck_Drop));
+   function Hull (C : Craft) return Geometry is (Geometry_Of (C.Shape, C.Radius));
+
+   function Person_Middle (C : Craft) return Point is
+     (0, 0, -Hull (C).Deck_Drop + Person_Height / 2);
 
    function Length (V : Felt_Vec) return I64 is (Hypot3 (V.X, V.Y, V.Z));
 
    function Load (C : Craft) return Crew_Load is
-      Mid  : constant Felt_Vec := Felt (C, Person_Middle);
-      Edge : constant I64 := Deck_Edge (C);
+      G    : constant Geometry := Hull (C);
+      Mid  : constant Felt_Vec := Felt (C, Person_Middle (C));
       Most : I64 := 0;
-      Head : constant Felt_Vec := Felt (C, (0, 0, -Deck_Drop + Person_Height));
-      Feet : constant Felt_Vec := Felt (C, (0, 0, -Deck_Drop));
+      Head : constant Felt_Vec := Felt (C, (0, 0, -G.Deck_Drop + Person_Height));
+      Feet : constant Felt_Vec := Felt (C, (0, 0, -G.Deck_Drop));
    begin
       for K in I64 range 0 .. 7 loop
          declare
-            A : constant I64 := K * 8_192;   --  eighths of a turn
-            F : constant Felt_Vec :=
-              Felt (C, (Floor_Div (Edge * Ufo_Base.Trig.Cos (A), 2**30),
-                        Floor_Div (Edge * Ufo_Base.Trig.Sin (A), 2**30), -Deck_Drop));
+            A  : constant I64 := K * 8_192;   --  eighths of a turn
+            Cs : constant I64 := Ufo_Base.Trig.Cos (A);
+            Sn : constant I64 := Ufo_Base.Trig.Sin (A);
+            --  Square deck: the side midpoints and the corners.
+            SX : constant I64 := (if Cs > 2**28 then G.Deck_Half elsif Cs < -2**28 then -G.Deck_Half else 0);
+            SY : constant I64 := (if Sn > 2**28 then G.Deck_Half elsif Sn < -2**28 then -G.Deck_Half else 0);
+            P  : constant Point :=
+              (case G.Deck is
+                  when Round  => (Floor_Div (G.Deck_Half * Cs, 2**30), Floor_Div (G.Deck_Half * Sn, 2**30), -G.Deck_Drop),
+                  when Square => (SX, SY, -G.Deck_Drop));
          begin
-            Most := I64'Max (Most, Length (F));
+            Most := I64'Max (Most, Length (Felt (C, P)));
          end;
       end loop;
       return (Middle    => Mid,
