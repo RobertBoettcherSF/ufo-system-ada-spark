@@ -348,11 +348,11 @@ procedure Kern_Tests is
          E : Event_List;
       begin
          W := New_World (3, [1 => Human, others => Empty]);
-         W.Slots (1).Ship.Position := (Coord'Last - 10, Coord'First + 10, 0);
+         W.Slots (1).Ship.Position := (Coord'Last - 10, Coord'First + 10, 500_000_000);
          W.Slots (1).Ship.Velocity := (1_000, -1_000, 0);
          W.Slots (1).Ship.Demand := (1_000, -1_000, 0);
          Step (W, [1 .. 0 => (1, Noop, 0, 0, 0, 0)], E);
-         Check (W.Slots (1).Ship.Position = (Coord'First + 989, Coord'Last - 989, 0),
+         Check (W.Slots (1).Ship.Position = (Coord'First + 989, Coord'Last - 989, 500_000_000),
                 "leaving the sector on one side enters it on the other");
       end;
    end Test_Inv_Bounds_Hold;
@@ -623,6 +623,7 @@ procedure Kern_Tests is
             L : constant Limits := Limits_Of (P);
          begin
             W.Slots (1).Ship.Profile := P;
+            W.Slots (1).Ship.Position.Z := 60_000_000_000;
             for T in 1 .. 4_000 loop
                declare
                   Old : constant Craft := W.Slots (1).Ship;
@@ -633,7 +634,7 @@ procedure Kern_Tests is
                   if T mod 97 = 1 then
                      Ufo_Base.Rng.Next (Rng, R);
                      N := Ufo_Base.Ints.To_I64 (R mod 2**20) * (L.Max_Speed / 2**20) / 2;
-                     Cs (1) := Cmd (1, Set_Translation, N, -N / 3, N - L.Max_Speed / 4);
+                     Cs (1) := Cmd (1, Set_Translation, N, -N / 3, (if T mod 194 = 1 then N else -N));
                      Has := True;
                   end if;
                   if Has then
@@ -728,6 +729,111 @@ procedure Kern_Tests is
       Check (W.Slots (1).Ship.Rates = (2**25, -2**24, 12_345), "the rates reach their targets exactly");
       Check (W.Slots (1).Ship.Velocity = Zero_Speed, "turning does not move the craft");
    end Test_Inv_Rate_Continuity;
+
+   function Count_Events (E : Event_List; What : Event_Kind) return Natural is
+      N : Natural := 0;
+   begin
+      for I in 1 .. E.Count loop
+         if E.Items (I).What = What then
+            N := N + 1;
+         end if;
+      end loop;
+      return N;
+   end Count_Events;
+
+   procedure Test_Inv_Contact_Is_An_Event is
+      W        : World := New_World (51, [1 => Human, others => Empty]);
+      E        : Event_List;
+      Quiet    : Boolean := True;
+      Touched  : Boolean := False;
+      Sea_Ok   : Boolean := False;
+   begin
+      Start ("Inv_Contact_Is_An_Event");
+      W.Slots (1).Ship.Position.Z := 20_000_000;
+      W.Slots (1).Ship.Velocity := (0, 0, -156_250);   --  10 m/s down
+      W.Slots (1).Ship.Demand := (0, 0, -156_250);
+      for T in 1 .. 400 loop
+         declare
+            Before : constant Craft := W.Slots (1).Ship;
+         begin
+            Step (W, No_Commands, E);
+            if Count_Events (E, Surface_Contact) = 0 then
+               Quiet := Quiet and then E.Count = 0;
+            elsif not Touched then
+               Touched := True;
+               declare
+                  C   : Craft renames W.Slots (1).Ship;
+                  Sea : constant I64 :=
+                    Ufo_Kern.Sea.Height (W.Seed, C.Position.X, C.Position.Y, W.Tick);
+               begin
+                  Sea_Ok := Count_Events (E, Surface_Contact) = 1 and then E.Count = 1
+                    and then E.Items (1).Value = 10 and then E.Items (1).Slot = 1
+                    and then C.Position.Z = Sea + C.Radius
+                    and then C.Velocity.Z = 78_125 and then C.Accel_State.Z = 0
+                    and then C.Hull = Before.Hull - 10
+                    and then C.Hull_Accel.Z = 78_125 - Before.Velocity.Z;
+               end;
+            end if;
+         end;
+      end loop;
+      Check (Touched, "a craft falling at 10 m/s reaches the sea");
+      Check (Sea_Ok, "it sits on the sea, bounces up at 5 m/s, loses 10 hull points, one event with the damage");
+      Check (Quiet, "ticks without contact give no events");
+      W := New_World (52, [1 => Human, others => Empty]);
+      W.Slots (1).Ship.Position.Z := Sector_Top - Craft_Radius - 100;
+      W.Slots (1).Ship.Velocity := (0, 0, 60);
+      W.Slots (1).Ship.Demand := (0, 0, 60);
+      Step (W, No_Commands, E);
+      Check (Count_Events (E, Top_Contact) = 0, "no contact while the way fits");
+      Step (W, No_Commands, E);
+      Check (Count_Events (E, Top_Contact) = 1 and then E.Count = 1 and then E.Items (1).Value = 0,
+             "touching the top gives one event without damage");
+      Check (W.Slots (1).Ship.Position.Z = Sector_Top - Craft_Radius and then W.Slots (1).Ship.Velocity.Z = 0
+             and then W.Slots (1).Ship.Hull = 100, "the craft stays below the top, stops rising, no damage");
+   end Test_Inv_Contact_Is_An_Event;
+
+   procedure Test_Inv_Destroyed_Is_Final is
+      W      : World := New_World (53, [Human, AI, Empty, Empty, Empty, Empty]);
+      E      : Event_List;
+      Crash  : Craft;
+      Same   : Boolean := True;
+      Refuse : Boolean := True;
+      Cs     : constant Command_List :=
+        [Cmd (1, Set_Translation, 1_000, 0, 0), Cmd (1, Set_Rotation, 5, 0, 0), Cmd (1, Hold_Station),
+         Cmd (1, Toggle_Flight_Test), Cmd (1, Set_Destination, 0, 0, 0, 1), Cmd (1, Toggle_Auto),
+         Cmd (1, Set_Performance, 1)];
+   begin
+      Start ("Inv_Destroyed_Is_Final");
+      W.Slots (1).Ship.Position.Z := 5_000_000;
+      W.Slots (1).Ship.Velocity := (100, 0, -3_125_000);   --  200 m/s down
+      W.Slots (1).Ship.Demand := (100, 0, -3_125_000);
+      W.Slots (1).Ship.Rates := (1_000, 0, 0);
+      W.Slots (1).Ship.Rate_Target := (1_000, 0, 0);
+      W.Slots (1).Ship.Mode := Flight_Test;
+      Step (W, No_Commands, E);
+      Crash := W.Slots (1).Ship;
+      Check (Is_Destroyed (Crash) and then Count_Events (E, Craft_Destroyed) = 1
+             and then Count_Events (E, Surface_Contact) = 1, "a crash at 200 m/s destroys the craft, with two events");
+      Check (Crash.Velocity = Zero_Speed and then Crash.Rates = Zero_Rate and then Crash.Demand = Zero_Speed,
+             "the destroyed craft stops");
+      Check (Crash.Mode = Manual and then Crash.Export_Ready, "the running flight test ends with its export ready");
+      for T in 1 .. 300 loop
+         Step (W, (if T mod 2 = 0 then Cs else No_Commands), E);
+         Same := Same and then W.Slots (1).Ship = Crash;
+         if T mod 2 = 0 then
+            for I in 1 .. E.Count loop
+               if E.Items (I).Slot = 1 then
+                  Refuse := Refuse and then E.Items (I).Reason = Craft_Destroyed
+                    and then E.Items (I).What = Command_Result;
+               end if;
+            end loop;
+         end if;
+      end loop;
+      Check (Same, "nothing about the destroyed craft changes any more");
+      Check (Refuse, "every command for it is refused with Craft_Destroyed and no new event comes");
+      Step (W, [Cmd (1, Set_Slot_Controller, 2)], E);
+      Check (W.Slots (1).Kind = AI and then W.Slots (1).Ship = Crash, "the slot can still change hands");
+   end Test_Inv_Destroyed_Is_Final;
 
    procedure Test_Performance_Profiles is
       W : World := New_World (41, [1 => Human, others => Empty]);
@@ -867,5 +973,7 @@ begin
    Test_Inv_Arrives_Exactly;
    Test_Inv_Rate_Continuity;
    Test_Performance_Profiles;
+   Test_Inv_Contact_Is_An_Event;
+   Test_Inv_Destroyed_Is_Final;
    Finish;
 end Kern_Tests;
