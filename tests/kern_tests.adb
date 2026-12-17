@@ -9,6 +9,7 @@ with Ufo_Base.Codec;
 with Ufo_Base.Trig;
 with Ufo_Kern.Sea;
 with Ufo_Kern.Motion;
+with Ufo_Kern.Crew;
 with Ufo_Base.Crc32;
 with Ufo_Kern; use Ufo_Kern;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
@@ -835,6 +836,88 @@ procedure Kern_Tests is
       Check (W.Slots (1).Kind = AI and then W.Slots (1).Ship = Crash, "the slot can still change hands");
    end Test_Inv_Destroyed_Is_Final;
 
+   procedure Test_Inv_Felt_Is_Proper_Acceleration is
+      use Ufo_Kern.Crew;
+      W  : World := New_World (61, [1 => Human, others => Empty]);
+      C  : Craft;
+      F  : Felt_Vec;
+      Ok : Boolean := True;
+      E  : Event_List;
+   begin
+      Start ("Inv_Felt_Is_Proper_Acceleration");
+      Steps (W, 1);
+      C := W.Slots (1).Ship;
+      Check (Felt (C, Person_Middle) = (0, 0, G), "level and at rest the crew feels exactly g along the up axis");
+      C.Hull_Accel := (4_800, 0, -1_000);
+      Check (Felt (C, Person_Middle) = (4_800 * 4_096, 0, G - 4_096_000),
+             "a hull acceleration adds exactly, scaled to um/s**2");
+      Step (W, [Cmd (1, Set_Rotation, 3_000_000, -1_700_000, 900_000)], E);
+      for T in 1 .. 600 loop
+         Steps (W, 1);
+         if T mod 40 = 0 then
+            C := W.Slots (1).Ship;
+            C.Rates := Zero_Rate;
+            C.Rate_Accel := (0, 0, 0);
+            F := Felt (C, Person_Middle);
+            declare
+               Back : constant Speed_Vec := Ufo_Kern.Attitude.To_World (C.Attitude, (F.X, F.Y, F.Z));
+            begin
+               Ok := Ok and then abs (Ufo_Base.Ints.Hypot3 (F.X, F.Y, F.Z) - G) <= 64
+                 and then abs Back.X <= 64 and then abs Back.Y <= 64 and then abs (Back.Z - G) <= 64;
+            end;
+         end if;
+      end loop;
+      Check (Ok, "in any attitude the resting load has length g and points along world up");
+   end Test_Inv_Felt_Is_Proper_Acceleration;
+
+   procedure Test_Inv_Felt_Rotation_Terms is
+      use Ufo_Kern.Crew;
+      C     : Craft := New_Craft (1);
+      Edge  : constant I64 := 3_872_983;
+      F, F2 : Felt_Vec;
+   begin
+      Start ("Inv_Felt_Rotation_Terms");
+      C.Rates := (0, 0, 2**25);   --  2 rad/s about the up axis
+      Check (Felt (C, Person_Middle) = (0, 0, G), "no rotation term on the turn axis");
+      F := Felt (C, (Edge, 0, -Deck_Drop));
+      Check (abs (F.X + 4 * Edge) <= 4 and then F.Y = 0 and then F.Z = G,
+             "at the deck edge the centripetal term is w**2 r towards the axis (4 * 3.873 m/s**2)");
+      C.Rates := (0, 0, 2**26);
+      F2 := Felt (C, (Edge, 0, -Deck_Drop));
+      Check (abs (F2.X - 4 * F.X) <= 16, "twice the rate gives four times the term");
+      C.Rates := Zero_Rate;
+      C.Rate_Accel := (0, 0, 2**20);   --  4 rad/s**2
+      F := Felt (C, (Edge, 0, -Deck_Drop));
+      Check (F.X = 0 and then abs (F.Y - 4 * Edge) <= 4, "a turn acceleration adds a x r");
+      Check (Load (C).Edge_Max > Load (C).Magnitude, "the deck edge feels more than the middle");
+   end Test_Inv_Felt_Rotation_Terms;
+
+   procedure Test_Inv_Crew_Load_Never_Steers is
+      use Ufo_Kern.Crew;
+      A, B  : World := New_World (63, Flight_Kinds);
+      Most  : I64 := 0;
+      W     : World := New_World (64, [1 => Human, others => Empty]);
+      E     : Event_List;
+   begin
+      Start ("Inv_Crew_Load_Never_Steers");
+      for T in Tick_Count range 1 .. 300 loop
+         Run (A, Flight, T);
+         for S in Slot_Index loop
+            if A.Slots (S).Kind /= Empty then
+               Most := I64'Max (Most, Load (A.Slots (S).Ship).Edge_Max);
+            end if;
+         end loop;
+      end loop;
+      Run (B, Flight, 300);
+      Check (Most > 0 and then A = B, "computing the load every tick changes nothing");
+      Step (W, [Cmd (1, Set_Performance, 1)], E);
+      Step (W, [Cmd (1, Set_Translation, 60_000_000, 0, 0)], E);
+      Steps (W, 20);
+      Check (Load (W.Slots (1).Ship).Magnitude > Mark_High, "the Test profile reaches more than 9 g");
+      Step (W, [Cmd (1, Set_Translation, 0, 60_000_000, 0)], E);
+      Check (E.Items (1).Reason = None, "commands are still accepted above 9 g");
+   end Test_Inv_Crew_Load_Never_Steers;
+
    procedure Test_Performance_Profiles is
       W : World := New_World (41, [1 => Human, others => Empty]);
       E : Event_List;
@@ -975,5 +1058,8 @@ begin
    Test_Performance_Profiles;
    Test_Inv_Contact_Is_An_Event;
    Test_Inv_Destroyed_Is_Final;
+   Test_Inv_Felt_Is_Proper_Acceleration;
+   Test_Inv_Felt_Rotation_Terms;
+   Test_Inv_Crew_Load_Never_Steers;
    Finish;
 end Kern_Tests;
