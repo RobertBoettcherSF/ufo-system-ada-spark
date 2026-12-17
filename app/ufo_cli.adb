@@ -12,6 +12,8 @@
 --    load <file>       read a save; a refused save stops the run
 --    record            print "record samples <n per slot> hash <recorder hash>"
 --    export <slot> <file>  write the flight record of that slot's last test
+--    craft <slot>      print "craft <slot> <mode> <phase> hull <n> pos <x> <y> <z> vel <x> <y> <z>"
+--                      (micrometres and micrometres per tick)
 --  The recorder observes every step (flight-test telemetry, outside the world).
 --  Commands are kept by the runner, so a load does not lose later commands.
 --  Any error prints "<script>:<line>: <message>" and exits with status 1.
@@ -22,6 +24,7 @@ with Ada.Streams.Stream_IO;
 with Ufo_Base; use Ufo_Base;
 with Ufo_Base.Hash;
 with Ufo_Kern; use Ufo_Kern;
+with Ufo_Kern.Crafts;
 with Ufo_Kern.Worlds; use Ufo_Kern.Worlds;
 with Ufo_Kern.Commands; use Ufo_Kern.Commands;
 with Ufo_Kern.Sim; use Ufo_Kern.Sim;
@@ -334,6 +337,27 @@ procedure Ufo_Cli is
             Put (T.Count'Image);
          end loop;
          Put_Line (" hash " & Ufo_Base.Hash.Hex (Ufo_Kern.Recorder.Recorder_Hash (Rec.all)));
+      elsif Arg (1) = "craft" then
+         Need (2, 2);
+         declare
+            S : constant I64 := Number (Arg (2));
+         begin
+            if S not in 1 .. Max_Slots then
+               Fail ("slot must be 1 .. 6");
+            end if;
+            declare
+               C : Ufo_Kern.Crafts.Craft renames W.Slots (Slot_Index (S)).Ship;
+               function Img (V : I64) return String is
+                 (if V < 0 then " " & V'Image else V'Image);
+            begin
+               Put_Line ("craft" & S'Image & " " & C.Mode'Image & " " & C.Phase'Image
+                         & " hull" & C.Hull'Image
+                         & " pos" & Img (I64 (C.Position.X)) & Img (I64 (C.Position.Y))
+                         & Img (I64 (C.Position.Z))
+                         & " vel" & Img (I64 (C.Velocity.X)) & Img (I64 (C.Velocity.Y))
+                         & Img (I64 (C.Velocity.Z)));
+            end;
+         end;
       elsif Arg (1) = "export" then
          Need (3, 3);
          declare
