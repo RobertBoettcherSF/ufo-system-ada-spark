@@ -14,6 +14,8 @@ with Ufo_Kern.Shapes;
 with Ufo_Kern.Guidance;
 with Ufo_Kern.Manoeuvres;
 with Ufo_Kern.Formation;
+with Ufo_Kern.Recorder;
+with Ufo_Kern.Flight_Record;
 with Ufo_Base.Crc32;
 with Ufo_Kern; use Ufo_Kern;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
@@ -1390,6 +1392,197 @@ procedure Kern_Tests is
       Check (A = B, "apart from the sensor data the worlds are equal");
    end Test_Inv_Sensor_Data_Never_Steers;
 
+   type Set_Access is access Ufo_Kern.Recorder.Recorder_Set;
+   type Bytes_Access is access Byte_Array;
+
+   --  Steps W with Observe, giving each scripted command at its tick, up to
+   --  Last_Tick; counts Recorder_Full events.
+   procedure Run_Observed (W : in out World; R : in out Ufo_Kern.Recorder.Recorder_Set; S : Script;
+                           Last_Tick : Tick_Count; Full : in out Natural) is
+      E : Event_List;
+   begin
+      while W.Tick < Last_Tick loop
+         declare
+            N    : Natural := 0;
+            List : Command_List (1 .. Max_Commands);
+         begin
+            for T of S loop
+               if T.Tick = W.Tick then
+                  N := N + 1;
+                  List (N) := T.C;
+               end if;
+            end loop;
+            Step (W, List (1 .. N), E);
+            Ufo_Kern.Recorder.Observe (R, W);
+            Full := Full + Count_Events (E, Recorder_Full);
+         end;
+      end loop;
+   end Run_Observed;
+
+   procedure Test_Inv_Sample_Rate_Exact is
+      use Ufo_Kern.Recorder;
+      W    : World := New_World (101, [1 => Human, others => Empty]);
+      R    : constant Set_Access := new Recorder_Set;
+      Full : Natural := 0;
+      Ok   : Boolean := True;
+   begin
+      Start ("Inv_Sample_Rate_Exact");
+      Clear (R.all);
+      Run_Observed (W, R.all, [(3, Cmd (1, Toggle_Flight_Test))], 3 + 16 * 40 + 7, Full);
+      Check (R (1).Active and then R (1).First_Tick = 3 and then R (1).Count = 40
+             and then W.Slots (1).Ship.Test_Ticks = 16 * 40 + 7, "647 test ticks give exactly 40 samples");
+      for I in 1 .. 40 loop
+         Ok := Ok and then R (1).Samples (I) (Ch_Tick) = 3 + 16 * I64 (I);
+      end loop;
+      Check (Ok, "sample k is taken at test tick 16 k");
+      Check (R (1).Samples (40) (Ch_Felt_Field) = 0 and then R (1).Samples (41) = [Channel => 0],
+             "the field channel stays 0 and unused samples are 0");
+      Check (R (2).Count = 0 and then not R (2).Active, "slots without a test record nothing");
+   end Test_Inv_Sample_Rate_Exact;
+
+   procedure Test_Inv_Recorder_Bounded_Visible is
+      use Ufo_Kern.Recorder;
+      W     : World := New_World (103, [1 => Human, others => Empty]);
+      R     : constant Set_Access := new Recorder_Set;
+      Full  : Natural := 0;
+      First : Sample;
+   begin
+      Start ("Inv_Recorder_Bounded_Visible");
+      Clear (R.all);
+      Run_Observed (W, R.all, [(0, Cmd (1, Toggle_Flight_Test))], 17, Full);
+      First := R (1).Samples (1);
+      Run_Observed (W, R.all, [], 16 * Record_Capacity + 200, Full);
+      Check (Full = 1, "one Recorder_Full event");
+      Check (W.Slots (1).Ship.Mode = Manual and then W.Slots (1).Ship.Export_Ready
+             and then W.Slots (1).Ship.Test_Samples = Record_Capacity, "the full record stops the test, export ready");
+      Check (R (1).Count = Record_Capacity and then not R (1).Active, "the track holds exactly the capacity");
+      Check (R (1).Samples (1) = First and then R (1).Samples (Record_Capacity) (Ch_Tick) = 16 * Record_Capacity,
+             "nothing is overwritten; the last sample is the one at the full tick");
+   end Test_Inv_Recorder_Bounded_Visible;
+
+   procedure Test_Inv_Recorder_Matches_Replay is
+      use Ufo_Kern.Recorder;
+      S        : constant Script :=
+        [(5, Cmd (1, Toggle_Flight_Test)), (40, Cmd (4, Toggle_Flight_Test)), (500, Cmd (4, Toggle_Flight_Test))];
+      Straight : World := New_World (105, Flight_Kinds);
+      Split    : World := New_World (105, Flight_Kinds);
+      RS, RP   : constant Set_Access := new Recorder_Set;
+      Full     : Natural := 0;
+      Data     : Encoded_World;
+      St       : Ufo_Kern.Save.Decode_Status;
+      RSt      : Ufo_Kern.Recorder.Decode_Status;
+      Bad      : Natural;
+   begin
+      Start ("Inv_Recorder_Matches_Replay");
+      Clear (RS.all);
+      Clear (RP.all);
+      Run_Observed (Straight, RS.all, S, 700, Full);
+      Run_Observed (Split, RP.all, S, 300, Full);
+      Encode (Split, Data);
+      declare
+         Bytes : constant Bytes_Access := new Byte_Array (1 .. Ufo_Kern.Recorder.Encoded_Size (RP.all));
+      begin
+         Ufo_Kern.Recorder.Encode (RP.all, Bytes.all);
+         Clear (RP.all);
+         Split := New_World (1, [others => AI]);
+         Decode (Data, Split, St, Bad);
+         Ufo_Kern.Recorder.Decode (Bytes.all, RP.all, RSt);
+      end;
+      Check (St = Ufo_Kern.Save.Ok and then RSt = Ufo_Kern.Recorder.Ok, "world and recorder load in the middle");
+      Run_Observed (Split, RP.all, S, 700, Full);
+      Check (RS.all = RP.all and then Recorder_Hash (RS.all) = Recorder_Hash (RP.all),
+             "the recorder after save and load equals the straight run");
+      Check (World_Hash (Split) = World_Hash (Straight) and then RS (1).Count > 20 and then RS (4).Count > 20
+             and then not RS (4).Active, "and so does the world; both tests recorded, the stopped one kept");
+   end Test_Inv_Recorder_Matches_Replay;
+
+   --  A finished record of slot 1 (40 samples) for the format tests.
+   procedure Make_Record (Data : out Bytes_Access; H : out Ufo_Kern.Flight_Record.Header) is
+      use Ufo_Kern.Recorder;
+      W    : World := New_World (107, [1 => Human, others => Empty]);
+      R    : constant Set_Access := new Recorder_Set;
+      Full : Natural := 0;
+   begin
+      Clear (R.all);
+      Run_Observed (W, R.all, [(0, Cmd (1, Toggle_Flight_Test)), (16 * 40, Cmd (1, Toggle_Flight_Test))],
+                    16 * 40 + 9, Full);
+      H := (World_Seed => W.Seed, Test_Seed => R (1).Test_Seed, Slot => 1, First_Tick => R (1).First_Tick,
+            Last_Tick => R (1).Last_Tick, Stop_Hash => World_Hash (W), Over_Low => R (1).Over_Low,
+            Over_High => R (1).Over_High, Count => R (1).Count);
+      Data := new Byte_Array (1 .. Ufo_Kern.Flight_Record.Size_Of (R (1).Count));
+      Ufo_Kern.Flight_Record.Encode (H, R (1), Data.all);
+   end Make_Record;
+
+   procedure Test_Inv_Record_Roundtrip is
+      use Ufo_Kern.Flight_Record;
+      use type Ufo_Kern.Recorder.Sample_Array;
+      Data : Bytes_Access;
+      H, H2 : Header;
+      T    : Ufo_Kern.Recorder.Track;
+      St   : Ufo_Kern.Flight_Record.Decode_Status;
+      W    : World := New_World (107, [1 => Human, others => Empty]);
+      R    : constant Set_Access := new Ufo_Kern.Recorder.Recorder_Set;
+      Full : Natural := 0;
+   begin
+      Start ("Inv_Record_Roundtrip");
+      Make_Record (Data, H);
+      Decode (Data.all, H2, T, St);
+      Check (St = Ok and then H2 = H and then H.Count = 40, "the header comes back exactly");
+      Ufo_Kern.Recorder.Clear (R.all);
+      Run_Observed (W, R.all, [(0, Cmd (1, Toggle_Flight_Test)), (16 * 40, Cmd (1, Toggle_Flight_Test))],
+                    16 * 40 + 9, Full);
+      Check (T.Samples = R (1).Samples and then T.Count = R (1).Count, "and so do all samples");
+      Check (Data'Length = Header_Size + Table_Size + 8 * 31 * 40 + 4
+             and then Data (1 .. 4) = [Character'Pos ('U'), Character'Pos ('F'), Character'Pos ('T'), Character'Pos ('R')],
+             "size and magic as documented");
+   end Test_Inv_Record_Roundtrip;
+
+   procedure Test_Inv_Record_Checked is
+      use Ufo_Kern.Flight_Record;
+      Data : Bytes_Access;
+      H, H2 : Header;
+      T    : Ufo_Kern.Recorder.Track;
+      St   : Ufo_Kern.Flight_Record.Decode_Status;
+      use type Ufo_Base.Crc32.U32;
+
+      procedure Fix_Crc (D : in out Byte_Array) is
+         C : constant Ufo_Base.Crc32.U32 := Ufo_Base.Crc32.Of_Bytes (D (1 .. D'Last - 4));
+         X : Ufo_Base.Crc32.U32 := C;
+      begin
+         for I in D'Last - 3 .. D'Last loop
+            D (I) := Byte (X mod 256);
+            X := X / 256;
+         end loop;
+      end Fix_Crc;
+
+      function Status_After (Index : Positive; Value : Byte; Fix : Boolean)
+        return Ufo_Kern.Flight_Record.Decode_Status
+      is
+         D : constant Bytes_Access := new Byte_Array'(Data.all);
+         S : Ufo_Kern.Flight_Record.Decode_Status;
+      begin
+         D (Index) := Value;
+         if Fix then
+            Fix_Crc (D.all);
+         end if;
+         Decode (D.all, H2, T, S);
+         return S;
+      end Status_After;
+   begin
+      Start ("Inv_Record_Checked");
+      Make_Record (Data, H);
+      Check (Status_After (Header_Size + Table_Size + 100, Data (Header_Size + Table_Size + 100) xor 1, False) = Bad_Crc,
+             "a changed sample byte fails the CRC");
+      Check (Status_After (1, Character'Pos ('X'), False) = Bad_Magic, "a wrong magic is refused");
+      Check (Status_After (5, 2, True) = Bad_Version, "another version is refused, even with a fitting CRC");
+      Check (Status_After (Header_Size + 3, Character'Pos ('?'), True) = Bad_Value, "a changed channel name is refused");
+      Check (Status_After (27, 9, True) = Bad_Value, "a slot outside 1 .. 6 is refused");
+      Decode (Data (1 .. Data'Last - 8), H2, T, St);
+      Check (St = Bad_Size, "a cut record is refused");
+      Decode (Data.all, H2, T, St);
+      Check (St = Ok, "the untouched record is accepted");
+   end Test_Inv_Record_Checked;
+
    procedure Test_Performance_Profiles is
       W : World := New_World (41, [1 => Human, others => Empty]);
       E : Event_List;
@@ -1544,5 +1737,10 @@ begin
    Test_Inv_Formation_Holds;
    Test_AI_Profiles;
    Test_Inv_Sensor_Data_Never_Steers;
+   Test_Inv_Sample_Rate_Exact;
+   Test_Inv_Recorder_Bounded_Visible;
+   Test_Inv_Recorder_Matches_Replay;
+   Test_Inv_Record_Roundtrip;
+   Test_Inv_Record_Checked;
    Finish;
 end Kern_Tests;

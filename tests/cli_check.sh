@@ -30,4 +30,10 @@ printf '\003' | dd of="$D/w.save" bs=1 seek=8 conv=notrunc 2>/dev/null
 refuses "new 1 HHHHHH\nload $D/w.save" 'save refused: BAD_VERSION at value 2'
 head -c 100 "$D/w.save" > "$D/cut.save"
 refuses "new 1 HHHHHH\nload $D/cut.save" 'save has the wrong size'
-echo "cli errors ok: 13 bad inputs refused with their message"
+# The recorder section is checked too.
+printf 'new 1 HAEEEE\nrun 3\nsave %s/w.save\n' "$D" > "$D/s.script"
+"$CLI" "$D/s.script" > "$D/out" 2>&1 || fail "save failed"
+printf '12345678' >> "$D/w.save"
+refuses "new 1 HHHHHH\nload $D/w.save" 'recorder refused: BAD_SIZE'
+refuses 'new 1 HHHHHH\nexport 7 x.uftr' 'slot must be 1 .. 6'
+echo "cli errors ok: 15 bad inputs refused with their message"
