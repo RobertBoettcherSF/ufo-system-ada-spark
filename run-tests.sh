@@ -47,5 +47,7 @@ done
 cmp -s obj/native/flighttest-1.uftr obj/native/flighttest-split-1.uftr || { echo "flight record export changed by save/load" >&2; exit 1; }
 echo "cli hashes ok: 4 golden runs match, save/load mid-run keeps hashes and the export"
 sh tests/cli_check.sh obj/native/ufo_cli
+# README picture: the generator must reproduce the committed SVG byte for byte.
+sh tools/check_readme_hero.sh "$GM"
 sh tools/check_docs.sh
 echo "smoke ok"
