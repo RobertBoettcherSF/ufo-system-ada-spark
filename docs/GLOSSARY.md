@@ -37,3 +37,13 @@ Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and 
 | Dimension throttle (planned) | The pilot's setting that drives the field stiffness. | Kern warp field |
 | Bubble radius and wall thickness (planned) | Size of the reshaped region and the thickness of its boundary. | Kern warp field |
 | Hull hardening (planned) | Level 0 to 3 that raises the heat the hull tolerates in medium transit. | Kern craft |
+| Witness estimate (planned) | A number taken from testimony: unmeasured and unverified; never used as a physical constant. | docs/PLAN-flight-sim.md, section 13 |
+| Performance profile (planned) | The craft's limits for acceleration, jerk, turn rate and turn acceleration: Standard or Test. | Kern craft, Set_Performance |
+| Hull acceleration (planned) | How fast the craft's coordinate velocity changes, in the world frame. | Kern crew |
+| Felt load (planned) | What a person standing on the deck feels: proper acceleration plus the rotation terms; kept separate from the hull acceleration. | Kern crew |
+| Manoeuvre (planned) | A pure rule from kind, parameters and step to a demand and turn rates; used by flight tests, AI and macros. | Kern manoeuvres |
+| Flight programme (planned) | The repeating list of manoeuvres a flight test draws from its test seed. | Kern manoeuvres |
+| Recorder (planned) | The kernel object that stores flight-test samples; it is not part of the World. | Kern recorder |
+| Flight record (planned) | The exported file of a flight test: header with seeds and channels, integer samples, CRC-32. | docs/FORMAT-flight-record.md |
+| Hull shape (planned) | The form of the hull as data: sphere, capsule, cube in sphere, flat square or a Platonic solid. | Kern shapes |
+| Sector top (planned) | The upper boundary of the flying area; a contact rule like the sea, not a clamp. | Kern sim |

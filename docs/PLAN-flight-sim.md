@@ -159,7 +159,7 @@ Accessibility: reduced motion lowers the glow, lens and shake effects; a larger-
 - M2 Deterministic kernel
   base/ (integer math, own sine by integer iteration, PRNG, hash, codec), kern/ World, Slots, Command, Step, Encode and Decode, versioned, golden fixtures; headless CLI client; inv_check and docs/kern-vertraege.md.
 - M3 Flight model v1
-  Translation law, wind without force, independent rotation, sea and sky functions, surface contact, Hold_Station; tests for each INV; Idle and Patrol AI.
+  Translation law, wind without force, independent rotation, sea and sky functions, surface contact, Hold_Station; tests for each INV; Idle and Patrol AI. Details, testimony-based manoeuvres, Auto with landing, flight-test telemetry, crew load and the flight-record format: section 13.
 - M4 WASM and host ABI
   wasm build, export list, native-versus-WASM hash gate, minimal page with stamp, version.txt, four languages, F9, Debug; first pinned link (one thing for Robert to test: the page loads and shows matching hashes).
 - M5 Desktop cockpit
@@ -281,13 +281,157 @@ Every mode is part of the World and is switched only by commands, so it is deter
 
 Milestones:
 - M2: modes, destination, Auto phase, flight-test state, seed and test seed in the World; commands, refusals and toggles on the command path; saved and hashed. While Auto is on, M2 holds the craft still (guidance is not built yet); the flight test counts samples but stores no data yet.
-- M3: Auto guidance over open ocean (cruise and approach) and the landing phase down to Landed on the surface; flight-test manoeuvre programme driven by the test seed; telemetry samples stored in the World (bounded buffer).
+- M3: Auto guidance over open ocean (cruise and approach) and the landing phase down to Landed on the surface; flight-test manoeuvre programme driven by the test seed; telemetry samples stored in a separate recorder, not in the World (see 13.6).
 - M5: cockpit buttons Auto, Flight test, destination entry on the map view.
-- M7: export of the flight-test record as a file (see 12.1), crew-load analysis display.
+- M7: export button and crew-load analysis display (the kernel writes the record bytes already in M3, see 13.9).
 - Later (after a licence check): public map data for flights over land.
 
 ### 12.1 Export format for flight-test records
 
 The studio's neuralese toolkit (repository neuralese-ada, docs/FORMAT.md) defines the NLSE message format, version 1: header (magic NLSE, version, flags 0, 16-byte tag, layer, dim, steps), then per step one exponent (i16) and dim mantissas (i32, value = mantissa x 2^(E - 16)), then a CRC-32. It is made for latent vectors, not for telemetry, and has no seed field.
 
-Proposed mapping (needs Robert's decision): one NLSE step per telemetry sample; dim = number of telemetry channels (position, velocity, acceleration felt inside and outside, clock ratio, field stiffness, energy, heat, hull, and so on); tag = "ufo-flighttest" ; layer = channel-layout version; step 1 is a header step that carries the seed (split into four 16-bit parts), sample rate and channel count, so the format itself stays unchanged and the neuralese tools can read the file. Alternative: a new sibling format in the neuralese toolkit for telemetry with explicit seed and channel names. The writer is built in M7 after the decision.
+Superseded by 13.9 (Robert left the format to us; the sister format is proposed). The earlier idea, kept for comparison:  one NLSE step per telemetry sample; dim = number of telemetry channels (position, velocity, acceleration felt inside and outside, clock ratio, field stiffness, energy, heat, hull, and so on); tag = "ufo-flighttest" ; layer = channel-layout version; step 1 is a header step that carries the seed (split into four 16-bit parts), sample rate and channel count, so the format itself stays unchanged and the neuralese tools can read the file. Alternative: a new sibling format in the neuralese toolkit for telemetry with explicit seed and channel names. The writer is built in M7 after the decision.
+
+## 13. M3 in detail: flight model v1 with testimony-based manoeuvres (draft for Robert's Go)
+
+Status: draft, not implemented. Nothing below is built yet. M3 follows the M2 rules: fixed-point integers only, no Float, no clamps (a value that is out of range is refused with a reason, never repaired), deterministic, one command path, a red test committed before each green step.
+
+### 13.1 What the testimony is used for, and how it is kept apart from physics
+
+A public hearing of a US House subcommittee on unidentified anomalous phenomena (cited in docs/REFERENCES.md, section 3) gave witness statements about how such objects look and move. Robert asked to fold them in. Three rules keep them honest:
+
+- Every number from the testimony is a witness estimate: unmeasured, unverified, and for the first list below only known second-hand (an automatic summary of a video of the hearing). The first check of M3 (step 0 in 13.11) is to read the official transcript and mark each claim as confirmed, not found, or different. The official transcript text was read in part while this section was written (the fetch tool returned only the first 100 000 characters); see the status column.
+- Verified physics (standard gravity, centripetal acceleration, wind categories, speed of sound) is listed separately and is the only thing the kernel computes with as a law. A witness estimate may become a test scenario or a performance setting; it never becomes a physical constant.
+- Our own numbers (game parameters) are labelled as such. Nothing is copied from the hearing: the wording, the structure and every number below are ours or arithmetic on witness estimates.
+
+| # | Claim (own words) | Witness estimate | Transcript check (partial text) | What the plan does with it |
+| --- | --- | --- | --- | --- |
+| a | Capsule-shaped object, smooth and white, no wings, no seams, no windows | about 12 m (40 ft) long | smooth, white, no seams or windows confirmed; the length not found in the part read | hull shape Capsule (data in M3, picture in M5) |
+| b | Dark cube inside a clear sphere, cube tips touching the sphere | sphere 1.5 to 4.5 m (5 to 15 ft) across | confirmed | hull shape Cube_In_Sphere (data now, picture M5) |
+| c | Very wide flat square object hovering low over a launch facility | about 90 m (100 yd) across; hover of about 45 s then it left fast | confirmed | hull shape Flat_Square; a hover-then-dart manoeuvre |
+| d | Four craft in a diamond formation, plus a large floating orb; fleets and formations in general | counts as stated; orb size not given | not found in the part read | AI profile Follow with a diamond of four offsets; the orb is a large sphere shape |
+| e | Hovering over one ground spot in extreme wind, dropping from very high altitude and climbing back, sharp turns, J-hooks, retrograde orbits, rocking instability | wind of a strong hurricane; altitudes up to about 12 km (40 000 ft) or higher; speeds of Mach 1.1 to 1.2 for erratic moves and up to Mach 2 for sphere shapes | confirmed in context: "zero airspeed" was said about objects that stayed fixed over the ground in a very strong wind | Hold_Station (already in M2) plus a manoeuvre set (13.4); no hover mode at zero airspeed is needed |
+| f | No visible propulsion, no heat or infrared exhaust plume | none | not found | rule for M5 and M7: no exhaust is ever drawn; the thermal view shows only hull heat (M6) |
+| g | Radar jammed or lock broken; radar and infrared camera faults near the object | none | not found in the part read | data field now (Sensor_Effect), behaviour in M7 |
+| h | From near standstill to about 60 miles away in under a minute; speed matched almost at once | about 97 km in under 60 s | confirmed (the object was found about 60 miles away within a minute) | the Sprint and Speed_Match manoeuvres, the Test performance profile (13.3) |
+| i | Accelerations beyond what a human could survive | no number given | confirmed as a yes/no answer | crew load output compared with display thresholds (13.7) |
+
+Arithmetic on claim h (not a witness number): an average of 97 km in 60 s is about 1.6 km/s. Accelerating for half the time and braking for the other half needs at least 4 d / t^2 = 4 * 97 000 m / 3600 s^2 = about 108 m/s^2, roughly 11 times standard gravity, and more if the time was shorter. This is a lower bound on the hull's coordinate acceleration, not a measurement.
+
+Verified physics used by the model: standard gravity is exactly 9.80665 m/s^2; the acceleration of a point at distance r from a rotation axis with angular speed w is w^2 * r (centripetal) and, with changing w, the extra term alpha x r; the speed of sound near sea level is about 340 m/s; a category 4 hurricane has sustained winds of roughly 113 to 136 knots, which fits the 120 knot default wind; the 100 km height is the usual convention for the edge of space. Human tolerance of sustained acceleration (a few g untrained, about 9 g for seconds for trained pilots with suits) is general aviation-medicine knowledge and is shown only as marker lines on the crew-load display, labelled as such.
+
+### 13.2 Decisions taken for M3
+
+- Units as in M2 (micrometres, micrometres per tick, tick 1/64 s). Acceleration is stored in 1/65536 micrometre per tick squared so that standard gravity can be written with six significant digits; a test compares the stored constant with 9.80665 m/s^2 within one part in a million.
+- Hull acceleration is the exact integer difference of two velocities (velocity after minus velocity before, per tick); it needs no division.
+- Gravity never moves the craft (it has no lift to lose and holds its height by its drive). Gravity enters only the crew-load calculation.
+- Save and export format version 2 (new fields). Version 1 is refused (Format_Version_Checked); there is no conversion (studio rule: no backward compatibility before a release).
+- Flight-test programmes draw from a per-craft generator that starts at the test seed, not from the world generator, so the order of slots cannot change a programme (Command_Order stays true).
+- The telemetry recorder is not part of the World (13.6).
+
+### 13.3 Flight model in kern
+
+Packages added: Ufo_Kern.Motion (smooth law), Ufo_Kern.Sea (surface height), Ufo_Kern.Crew (felt load), Ufo_Kern.Guidance (Auto), Ufo_Kern.Manoeuvres (programme), Ufo_Kern.Recorder, Ufo_Kern.Flight_Record (export bytes), Ufo_Kern.Shapes (hull data); base gets an own integer sine.
+
+- Translation law (replaces "velocity equals demand" of M2): per axis, the velocity moves toward the demand with a limited acceleration, and the acceleration itself changes with a limited jerk, so starts and stops are smooth. The law ends exactly on the demand (no overshoot, no creeping approach). It reads only the craft's own state: the wind is an input to gauges, never to this law.
+- Performance profile (a craft property, set by a new command Set_Performance, refused while Auto or Flight_Test flies): Standard (comfortable for the pilot; the numbers are a game choice) and Test (limits large enough to reproduce claim h, hull acceleration of at least about 11 g, speeds of several km/s). The profile holds the limits for acceleration, jerk, turn rate and turn acceleration. Because the limits are a documented rule of the craft, visible in the state and tested, and not a repair of a bad input, we read them as consistent with "no clamps" (open question 3).
+- Rotation law: the turn rates follow the commanded rates with a limited angular acceleration (in M2 they jump at once, which would give an unbounded sideways push on the crew). The attitude integration is the M2 quaternion step. Rotation never feeds into the translation law.
+- Wind: a vector in the World (default 120 knots on the nose, 964 583 um per tick). Apparent airspeed = velocity minus wind, a pure function for the gauges. Hold_Station against any wind keeps the position exactly.
+- Sea and sector: the sea height is a pure function of seed, x, y and tick built from a few layers of integer sine terms. The vertical wrap of M2 is replaced by the sea below and a sector top above. Both are contact rules, not clamps: reaching either produces a Surface_Contact or Top_Contact event, damage from the normal speed (the top is without damage), and a reflected normal velocity with a fixed restitution. The sector top is a game parameter (proposal: 150 km; open question 6). The horizontal wrap stays.
+- Destroyed: when the hull reaches 0 the craft enters the defined state Destroyed; every command for it is refused (Craft_Destroyed), it keeps its last position and is still saved and hashed. Nothing keeps the hull at 1.
+- Two commands are added: Set_Performance (P1: 0 Standard, 1 Test) and Export_Record (host side; see 13.6). Set_Hull_Shape is a lobby command (Empty slot or a new game only).
+
+### 13.4 Manoeuvres
+
+A manoeuvre is a pure function from (manoeuvre kind, parameters, step counter) to a demand and turn rates for one tick. The same functions serve three users: the flight-test programme, the AI profiles and, later, pilot macros. Parameters are drawn from the test generator and scaled to the active performance profile, so the same programme runs with Standard and with Test limits.
+
+| Manoeuvre | What it does (our definition) | Claim |
+| --- | --- | --- |
+| Hover_Dart | hold over a ground point in full wind for a set time, then leave in one direction at high speed | c, e |
+| Drop_And_Climb | climb to a start height, descend fast over a set height, turn the vertical speed around and climb back | e |
+| Sharp_Turn | change the direction of travel by a set angle in the horizontal plane as fast as the profile allows | e |
+| J_Hook | a straight leg, then a curved leg of a set angle ending in the opposite direction (the path draws a J) | e |
+| Retrograde_Orbit | circle a centre point at a set radius; prograde is anticlockwise seen from above, retrograde is clockwise | e |
+| Rocking | the attitude swings back and forth about one axis with growing amplitude while the path stays a straight line | e |
+| Axial_Spin | continuous turning about the craft's own vertical axis with the path unchanged | (core idea) |
+| Sprint | accelerate over a set distance, cruise if there is time, brake to the target | h |
+| Speed_Match | match the velocity of a virtual reference point (not a craft, not drawn) that moves with a constant velocity from the test seed | h |
+
+Formation (claim d): the AI profile Follow keeps a craft at a fixed offset in a leader's frame; Formation_Diamond is Follow with four offsets (front, left, right, rear) in the leader's frame. Patrol (a loop of waypoints from the seed) is added with it. The large orb is an ordinary slot with a large sphere radius.
+
+### 13.5 Auto guidance to a sea destination and landing
+
+- Guide is a pure function of the craft, the destination and the tick; it returns a demand. Cruise: head for the destination at the cruise speed. Approach: the allowed speed is the largest one from which the profile's braking limit still stops in the remaining distance (an integer square root, no iteration). Landing: only for On_Surface destinations; a vertical descent with a speed that shrinks toward a set touchdown speed. Landed: the craft rests on the sea and moves with the surface height; a command that leaves it upward ends Landed.
+- Over open ocean only (as in section 12). Every On_Surface destination is sea in M3; land needs map data and a licence check later. Whether Landed means resting on the water or hovering just above it is open question 1.
+- Wind never enters Guide as a force; Auto arrives exactly in a wind of 120 knots because the law ignores the wind.
+- Toggle_Auto back to Manual still holds station at once (M2 behaviour).
+
+### 13.6 Flight test, telemetry, recorder
+
+- The programme: when Toggle_Flight_Test starts, the test seed fills the per-craft generator. The programme is a repeating list of manoeuvres picked and parameterised from that generator (all kinds above, none twice in a row). It runs until the pilot toggles the test off. Stopping marks Export_Ready (M2 behaviour).
+- Samples: every 16 ticks (4 Hz). Each sample has the channels: tick, position (3), velocity (3), hull acceleration (3), felt load at the deck centre (3), peak felt-load magnitude since the last sample, attitude (4), turn rates (3), ground speed, apparent airspeed, altitude above the sea, mode, auto phase, manoeuvre kind and step. All are integers in kernel units; display units are conversions at the host.
+- Peak channel: at 4 Hz a sample can miss a short acceleration peak, so one channel carries the largest felt-load magnitude seen on any tick since the previous sample.
+- Recorder placement: the recorder is a separate kern object fed by Step, not part of the World. Reason: a buffer of thousands of samples in every one of six slots would blow up every save and every network snapshot. It has its own versioned encoding and its own hash. Because the samples are derived from the seed and the human commands, a replay recreates them exactly (Recorder_Matches_Replay). A save taken during a test can carry the recorder section as an option (open question 5).
+- When the buffer is full the test stops itself with an event Recorder_Full and Export_Ready; samples are never overwritten and the loss is never silent.
+- Export: Ufo_Kern.Flight_Record builds the bytes of the file (13.9); the host writes them. The kernel part comes with M3 so that ufo_cli can produce the file in tests; the cockpit button comes with M7.
+
+### 13.7 Crew meaning: hull acceleration versus felt load
+
+Two separate values are produced and never mixed:
+
+- Hull acceleration: how fast the craft's coordinate velocity changes, in the world frame. This is what an outside observer measures.
+- Felt load: what a person standing on the deck would feel. For a rigid craft it is the proper acceleration: the hull acceleration minus the gravitational acceleration, turned into the craft frame, plus the rotation terms for the person's offset r from the craft centre (centripetal w x (w x r) and alpha x r). Examples the tests pin down: hovering gives 1 g toward the deck; a descent at exactly standard gravity gives 0; a path-neutral spin gives 0 at the centre column but not at the deck edge, and a spin at the highest M2 turn rate (4 rad/s) puts about 6 g on the deck edge, 3.87 m from the axis (arithmetic w^2 * r).
+- Channels per sample: felt load at the centre of the deck (the standing person's middle), felt load at the worst point of the deck edge, and the difference between feet (deck) and head (1.87 m above the deck): this head-feet gradient is what rotation about a horizontal axis adds.
+- Display thresholds mark the general tolerance values from aviation medicine (13.1) and count the ticks above each. Claim i is then a test question: for a flight-test record, would a rigid crew have exceeded the markers?
+- Can the warp or metric idea give an inertia-free reading? Only as a reading, not as a given. The well-known warp-bubble idea from general relativity puts the craft at rest inside a moving region, so the crew is in free fall while the bubble has a large coordinate velocity. The simplified model in 2.4 gives an effective mass of rest mass times g00. That alone does not remove the load: a lower effective mass makes the same push move the craft more. It helps only if the field acts on every piece of matter inside equally, like gravity does. Then hull and crew move together and the felt load is only the tidal difference across the body, which depends on how fast the field changes over 1.87 m (a thin bubble wall makes it larger). No numbers are invented here. M3 reserves a third channel, Felt_Field, that stays 0 until M6 decides the model; the rigid values above remain the baseline. Crew_Load_Never_Steers: the felt-load code reads the state and never writes it.
+
+### 13.8 Hull shapes (data only in M3, pictures in M5)
+
+Hull_Shape: Sphere (M2, radius 4 m), Capsule, Cube_In_Sphere, Flat_Square, and the five Platonic solids (tetrahedron, cube, octahedron, dodecahedron, icosahedron). The shape record holds: enclosing-sphere radius for collisions, the extents in micrometres, the number of damage zones, and the deck geometry (drop of the deck below the centre, usable deck radius). Standing room is a pure function: a spot on the deck is usable if the head room above it is at least 1.87 m plus 0.13 m margin (the same rule as the sphere in 2.3).
+
+Witness sizes as shape suggestions, all labelled witness estimates: Capsule about 12 m long (the cross-section is not given; our own design value); Cube_In_Sphere with a sphere of 1.5 to 4.5 m, of which only the largest end leaves any standing room (with a 1 m deck drop, a 2.25 m sphere radius leaves a usable deck of about 2 m radius; smaller ones are uncrewed); Flat_Square about 90 m across (the thickness is not given; our own design value) with an enclosing radius of about 64 m (half the diagonal). The orb of claim d has no size in the testimony; it is a sphere with a radius of our choice. Collision stays on the enclosing sphere (section 2.3) until Robert decides otherwise.
+
+### 13.9 Neuralese export: decision
+
+Robert left the format to us. We propose a small sister telemetry format, the flight record (spec in docs/FORMAT-flight-record.md, written in step 8): magic "UFTR", format version, flags, world seed, test seed, world format version, sample interval in ticks, first and last tick, world hash at the stop, channel count, then a channel table (name, unit code, scale exponent), then the samples as signed 64-bit little-endian integers exactly as the kernel produced them, then a CRC-32 over everything before it. Reasons, in three sentences: the NLSE format is built for latent vectors with a 16-bit exponent and 32-bit mantissas and has no seed or channel names, so telemetry would need a hidden header step and would lose exact integers. A sister format keeps the exact kernel values, describes itself (seed, rate, channel names, units), is versioned and checked by a CRC, and is trivial to write in plain Ada and to read anywhere. The neuralese tools stay unchanged, and a small converter can map a record into NLSE steps later if Robert wants to feed it to those tools.
+
+### 13.10 New contracts planned (each: -- INV: Name in a kern spec, a row in docs/kern-vertraege.md, a test Test_Inv_Name written first and committed red)
+
+- Motion (Ufo_Kern.Motion): No_Aero_Force, Hold_Against_Wind, Velocity_Continuity, Arrives_Exactly, Rate_Continuity, Spin_And_Rocking_Leave_Trajectory (M2's Rotation_Leaves_Trajectory stays and is rerun with the new law).
+- Sea and contact (Ufo_Kern.Sea, Ufo_Kern.Sim): Sea_Height_Pure, Sea_Height_Bounded, Contact_Is_An_Event, Destroyed_Is_Final.
+- Auto (Ufo_Kern.Guidance): Auto_Arrives (inside the tolerance, stopped, no overshoot, in any wind), Auto_Landing_Soft (phase order Cruise, Approach, Landing, Landed with none skipped; touchdown speed under the limit), Landed_Rests.
+- Programme (Ufo_Kern.Manoeuvres): Programme_From_Seed (depends only on the test seed), Manoeuvre_Ends_Defined, Formation_Holds.
+- Recorder and export (Ufo_Kern.Recorder, Ufo_Kern.Flight_Record): Sample_Rate_Exact, Recorder_Bounded_Visible, Recorder_Matches_Replay, Record_Roundtrip, Record_Checked (a changed byte, version or magic is refused with a status).
+- Crew (Ufo_Kern.Crew): Felt_Is_Proper_Acceleration, Felt_Rotation_Terms, Crew_Load_Never_Steers.
+- Shapes (Ufo_Kern.Shapes): Shape_Data_Consistent (the enclosing radius covers every extent; standing room is a pure function).
+- Updated: Format_Version_Checked (version 2 accepted, version 1 refused), Bounds_Hold (new fields), Seed_Reproduces_Run and Replay_Same_Hash (rerun with new golden scripts, GNAT 12.3 and 14 equal).
+
+37 contracts in total after M3 (12 from M2, 25 new; the updated ones keep their names).
+
+### 13.11 Order of work (each step: failing test committed first, then the code)
+
+0. Finish the transcript check of 13.1 (the rest of the official transcript, page by page, claims d, f, g and the length in a); record the results in the private notes and mark the status column here.
+1. Format version 2 with the new fields (performance profile, jerk and turn state, hull shape, Destroyed, programme state, Sensor_Effect data field): round trip, version 1 refused, bounds.
+2. base: integer sine (test vectors computed independently), then Ufo_Kern.Sea (Sea_Height_Pure, Sea_Height_Bounded).
+3. Motion law and rotation law (the five motion contracts plus the rerun of M2's contracts).
+4. Contact, sector top, Destroyed.
+5. Crew load and hull acceleration (three crew contracts).
+6. Guidance: Cruise, Approach, Landing, Landed (three Auto contracts).
+7. Manoeuvres, programme, Patrol, Follow, Formation_Diamond.
+8. Recorder, flight record encoder and decoder, docs/FORMAT-flight-record.md, the ufo_cli word export.
+9. Shapes data and Shape_Data_Consistent.
+10. Golden scripts per manoeuvre and for Auto with landing; hashes equal on GNAT 12.3 and 14, save and load in the middle of a flight test; all gates green; plan "as built" note.
+
+### 13.12 Open questions for Robert
+
+1. Landed on the sea: rest on the water and move with the waves, or hover just above the surface?
+2. Should the Test performance profile (witness scale, at least about 11 g of hull acceleration) be an optional setting, with Standard as the default? We propose yes.
+3. A documented rate limit in the motion law (visible in the state, tested): consistent with "no clamps" in your reading? We read it as a physical rule of the craft and not as a repair of input.
+4. Hover: the transcript says "zero airspeed" for objects fixed over the ground in a very strong wind, so Hold_Station already covers it. Agreed that no second hover mode is added?
+5. Recorder outside the World (derived data, replayable) with an optional section in the save file: agreed?
+6. Sector top at 150 km (a game parameter above the usual 100 km edge of space)?
+7. Flight record as a sister format (13.9): agreed?
+
+### 13.13 What stays out of the public repository
+
+The hearing is cited only by its official title and an official link (docs/REFERENCES.md). The names of the witnesses and members, the names of bases, ships and aircraft, nicknames of the objects, and any quotes live only in the private notes outside the repository; the private deny-list was extended with them and tools/check_docs.sh checks every tracked file against it.
