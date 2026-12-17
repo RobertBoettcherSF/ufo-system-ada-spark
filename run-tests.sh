@@ -35,12 +35,17 @@ echo "kern ok"
 ./obj/native/inv_check kern docs/kern-vertraege.md tests
 # Script runner: golden hashes (same on every compiler) and save/load in the middle of a run.
 build app/ufo_cli.adb ufo_cli
-for s in flight flight-split; do
-  ./obj/native/ufo_cli tests/fixtures/cli/$s.script > obj/native/$s.out 2>&1 || { cat obj/native/$s.out; echo "ufo_cli failed on $s.script" >&2; exit 1; }
+# Golden runs: each <g>.script must print <g>.expect, and <g>-split.script
+# (the same run saved mid-way and loaded into a fresh world) must print it too.
+for g in flight autoland flighttest formation; do
+  for s in $g $g-split; do
+    ./obj/native/ufo_cli tests/fixtures/cli/$s.script > obj/native/$s.out 2>&1 || { cat obj/native/$s.out; echo "ufo_cli failed on $s.script" >&2; exit 1; }
+  done
+  cmp -s obj/native/$g.out obj/native/$g-split.out || { diff obj/native/$g.out obj/native/$g-split.out >&2; echo "save/load mid-run changed $g" >&2; exit 1; }
+  cmp -s obj/native/$g.out tests/fixtures/cli/$g.expect || { diff tests/fixtures/cli/$g.expect obj/native/$g.out >&2; echo "$g differs from the golden file" >&2; exit 1; }
 done
-cmp -s obj/native/flight.out obj/native/flight-split.out || { diff obj/native/flight.out obj/native/flight-split.out >&2; echo "save/load mid-run changed the hash" >&2; exit 1; }
-cmp -s obj/native/flight.out tests/fixtures/cli/flight.expect || { diff tests/fixtures/cli/flight.expect obj/native/flight.out >&2; echo "hashes differ from the golden file" >&2; exit 1; }
-echo "cli hashes ok: golden match, save/load mid-run keeps the hash"
+cmp -s obj/native/flighttest-1.uftr obj/native/flighttest-split-1.uftr || { echo "flight record export changed by save/load" >&2; exit 1; }
+echo "cli hashes ok: 4 golden runs match, save/load mid-run keeps hashes and the export"
 sh tests/cli_check.sh obj/native/ufo_cli
 sh tools/check_docs.sh
 echo "smoke ok"

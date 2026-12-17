@@ -1,0 +1,13 @@
+# Same as autoland.script, saved at tick 2000 and loaded into a fresh world.
+new 7 HEEEEE
+cmd 0 1 destination 800000000 -300000000 0 1
+cmd 0 1 auto
+run 2000
+hash
+craft 1
+save obj/native/autoland-mid.save
+new 1 AAAAAA
+load obj/native/autoland-mid.save
+run 6000
+hash
+craft 1

@@ -1,0 +1,31 @@
+# Diamond formation: slot 1 leads to an air destination, slots 2 and 3
+# (human) and 4 (computer, profile Follow) keep their corners; slot 5 is a
+# computer on Patrol; sensor data is set on the way (contracts
+# Formation_Holds, Sensor_Data_Never_Steers).
+new 11 HHHAAE
+cmd 0 2 formation 1 2 0 60000000
+cmd 0 3 formation 1 3 0 60000000
+cmd 0 4 formation 1 4 0 60000000
+cmd 0 4 aiprofile 2
+cmd 0 5 aiprofile 1
+cmd 1 1 destination 30000000000 5000000000 900000000 0
+cmd 1 1 auto
+cmd 1 2 auto
+cmd 1 3 auto
+cmd 10 1 lowobs 1 20000000000
+cmd 20 2 sensor 1 1
+cmd 30 5 sensor 0 2
+run 1000
+hash
+craft 1
+craft 2
+craft 3
+craft 4
+craft 5
+run 2500
+hash
+craft 1
+craft 2
+craft 3
+craft 4
+craft 5

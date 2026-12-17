@@ -1,0 +1,19 @@
+# Flight tests: slot 1 with the Test profile, slot 2 with Standard; the
+# programme flies from the test seed; telemetry goes to the recorder and is
+# exported as a flight record (contracts Programme_From_Seed, Sample_Rate_Exact).
+new 2026 HHEEEE
+cmd 0 1 performance 1
+cmd 1 1 flighttest
+cmd 30 2 flighttest
+cmd 2800 2 flighttest
+run 1500
+hash
+craft 1
+craft 2
+record
+run 3000
+hash
+craft 1
+craft 2
+record
+export 1 obj/native/flighttest-1.uftr

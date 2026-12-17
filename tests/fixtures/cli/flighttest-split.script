@@ -1,0 +1,21 @@
+# Same as flighttest.script, saved at tick 1500 (in the middle of both tests,
+# world and recorder) and loaded into a fresh world.
+new 2026 HHEEEE
+cmd 0 1 performance 1
+cmd 1 1 flighttest
+cmd 30 2 flighttest
+cmd 2800 2 flighttest
+run 1500
+hash
+craft 1
+craft 2
+record
+save obj/native/flighttest-mid.save
+new 1 AAAAAA
+load obj/native/flighttest-mid.save
+run 3000
+hash
+craft 1
+craft 2
+record
+export 1 obj/native/flighttest-split-1.uftr
