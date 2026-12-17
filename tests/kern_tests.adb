@@ -7,6 +7,7 @@ with Ufo_Base.Hash;
 with Ufo_Base.Rng;
 with Ufo_Base.Codec;
 with Ufo_Base.Trig;
+with Ufo_Kern.Sea;
 with Ufo_Base.Crc32;
 with Ufo_Kern; use Ufo_Kern;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
@@ -114,6 +115,55 @@ procedure Kern_Tests is
       Check (abs (Hypot3 (2**52, 0, 0) - 2**52) <= 2**23, "large vector within the scaling error");
       Check (abs (Hypot3 (3 * 2**40, 4 * 2**40, 0) - 5 * 2**40) <= 2**12, "large 3-4-5 vector");
    end Test_Base_Hypot;
+
+   procedure Test_Inv_Sea_Height_Pure is
+      use Ufo_Kern.Sea;
+      Same, Moves, Seeds : Boolean := True;
+      Differs_In_Time, Differs_By_Seed : Boolean := False;
+   begin
+      Start ("Inv_Sea_Height_Pure");
+      for I in I64 range 0 .. 199 loop
+         declare
+            X : constant Coord := I * 7_919_000 - 800_000_000;
+            Y : constant Coord := 3_000_000 - I * 1_234_567;
+            T : constant Tick_Count := I * 97;
+            H : constant I64 := Height (42, X, Y, T);
+         begin
+            Same := Same and then Height (42, X, Y, T) = H;
+            Differs_In_Time := Differs_In_Time or else Height (42, X, Y, T + 32) /= H;
+            Differs_By_Seed := Differs_By_Seed or else Height (43 * 2**48 + 17, X, Y, T) /= H;
+         end;
+      end loop;
+      Moves := Differs_In_Time;
+      Seeds := Differs_By_Seed;
+      Check (Same, "the same seed, place and tick give the same height");
+      Check (Moves, "the sea moves with the ticks");
+      Check (Seeds, "another seed gives another sea");
+   end Test_Inv_Sea_Height_Pure;
+
+   procedure Test_Inv_Sea_Height_Bounded is
+      use Ufo_Kern.Sea;
+      Inside : Boolean := True;
+      Top    : I64 := 0;
+      Seeds  : constant array (1 .. 3) of U64 := [0, 16#DEAD_BEEF_0042#, U64'Last];
+   begin
+      Start ("Inv_Sea_Height_Bounded");
+      for S of Seeds loop
+         for I in I64 range 0 .. 2_999 loop
+            declare
+               X : constant Coord := (if I mod 3 = 0 then Coord'First + I else I * 1_000_003);
+               Y : constant Coord := (if I mod 5 = 0 then Coord'Last - I else (-I) * 777_001);
+               T : constant Tick_Count := (if I mod 7 = 0 then Tick_Count'Last - I else I * 13);
+               H : constant I64 := Height (S, X, Y, T);
+            begin
+               Inside := Inside and then abs H <= Sea_Bound;
+               Top := I64'Max (Top, abs H);
+            end;
+         end loop;
+      end loop;
+      Check (Inside, "the sea height stays inside -Sea_Bound .. Sea_Bound, also at the sector edge and late ticks");
+      Check (Top > 500_000, "the waves are really there (more than 0.5 m somewhere)");
+   end Test_Inv_Sea_Height_Bounded;
 
    procedure Test_Base_Codec is
       use Ufo_Base.Codec;
@@ -581,6 +631,8 @@ begin
    Test_Base_Trig;
    Test_Base_Crc32;
    Test_Base_Hypot;
+   Test_Inv_Sea_Height_Pure;
+   Test_Inv_Sea_Height_Bounded;
    Test_Inv_Roundtrip_Identity;
    Test_Inv_Format_Version_Checked;
    Test_Inv_Bounds_Hold;
