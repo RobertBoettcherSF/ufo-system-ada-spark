@@ -1,13 +1,10 @@
-with Ufo_System_Tests;
+with Kern_Check; use Kern_Check;
 
---  Probe for the test runner itself: one deliberately failing test.
+--  Probe for the test framework itself: one deliberately failing check.
 --  run-tests.sh expects this program to exit with a non-zero status.
 procedure Verdict_Probe is
-   procedure Failing is
-   begin
-      Ufo_System_Tests.Assert (False, "deliberate failure");
-   end Failing;
 begin
-   Ufo_System_Tests.Register_Test ("deliberate failure", Failing'Unrestricted_Access);
-   Ufo_System_Tests.Run_All_Tests;
+   Start ("Deliberate_Failure");
+   Check (False, "deliberate failure");
+   Finish;
 end Verdict_Probe;

@@ -4,3 +4,4 @@
 gnat12	GNATMAKE=/workspace/gnat123/bin/gnatmake ./run-tests.sh
 gnat14	LD_LIBRARY_PATH=/workspace/gnat14root/usr/lib/x86_64-linux-gnu:/workspace/gnat14root/usr/lib/gcc/x86_64-linux-gnu/14 GNATMAKE=/workspace/gnat14root/usr/bin/gnatmake-14 ./run-tests.sh
 docs	sh tools/check_docs.sh
+inv	mkdir -p obj/inv && /workspace/gnat123/bin/gnatmake -q -gnat2022 -gnata -gnatwa -gnatwe -D obj/inv tools/inv_check.adb -o obj/inv/inv_check -bargs -static -largs -static && obj/inv/inv_check kern docs/kern-vertraege.md tests

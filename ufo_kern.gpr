@@ -1,0 +1,14 @@
+-- Project file for SPARK analysis of base/ and kern/ (gnatprove -P ufo_kern.gpr).
+-- Not used by run-tests.sh, which builds with gnatmake.
+project Ufo_Kern is
+   for Source_Dirs use ("base", "kern");
+   for Object_Dir use "obj/proof";
+
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnata");
+   end Compiler;
+
+   package Prove is
+      for Proof_Switches ("Ada") use ("--level=1");
+   end Prove;
+end Ufo_Kern;

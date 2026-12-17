@@ -5,10 +5,14 @@ cd "$(dirname "$0")/.."
 bad=0
 fail() { echo "docs check failed: $1" >&2; bad=1; }
 
-# A test count named in the README must match the registered tests.
-actual=$(grep -c 'Tests.Register_Test(' tests/test_ufo_system.adb)
-for n in $(grep -o -E '[0-9]+ (comprehensive )?test( cases)?' README.md | grep -o -E '^[0-9]+'); do
-  [ "$n" = "$actual" ] || fail "README names $n tests, the suite registers $actual"
+# Counts named in the README must match the code: kernel tests (Start calls) and contracts (INV comments).
+actual=$(grep -c '^ *Start ("' tests/kern_tests.adb)
+for n in $(grep -o -E '[0-9]+ kernel tests' README.md | grep -o -E '^[0-9]+'); do
+  [ "$n" = "$actual" ] || fail "README names $n kernel tests, tests/kern_tests.adb has $actual"
+done
+actual=$(cat kern/*.ads | grep -c -E '^ *-- INV: ')
+for n in $(grep -o -E '[0-9]+ contracts' README.md | grep -o -E '^[0-9]+'); do
+  [ "$n" = "$actual" ] || fail "README names $n contracts, kern/ has $actual"
 done
 
 # Licence: MIT in LICENSE and in the README (studio rule), nothing else.
@@ -32,7 +36,7 @@ else
 fi
 
 # Required documents; no line-number links (#L...) in any markdown file.
-for f in CONTRIBUTING.md docs/GLOSSARY.md docs/REFERENCES.md docs/AUDIT-legacy.md docs/PLAN-flight-sim.md; do
+for f in CONTRIBUTING.md docs/kern-vertraege.md docs/GLOSSARY.md docs/REFERENCES.md docs/AUDIT-legacy.md docs/PLAN-flight-sim.md; do
   [ -f "$f" ] || fail "missing $f"
 done
 if git grep -n -E '#L[0-9]' -- '*.md' >&2; then fail "a markdown file links to a line number (#L...)"; fi
