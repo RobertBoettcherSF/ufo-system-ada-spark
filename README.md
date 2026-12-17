@@ -1,5 +1,9 @@
 # ufo-system-ada-spark
 
+![Side-view cutaway: a dark cube with two standing crew figures inside a clear sphere, hovering above the sea](docs/img/readme-hero.svg)
+
+*The default craft at true scale: a 2.5 m cube whose corners touch a clear sphere of about 2.165 m radius; the two 1.87 m figures show the size.*
+
 A first-person flight simulation of a craft that moves without wings or lift: it holds its path against a strong headwind, turns about any axis without changing its path, and later travels through a reshaped vacuum. The goal is a browser game (plain Ada compiled to WebAssembly) for desktop and phone. The plan is in docs/PLAN-flight-sim.md.
 
 What exists today (milestone M3) is the headless simulation kernel with the flight model (smooth motion, sea, Auto with landing, flight tests, crew load, formation), a flight-test recorder with its export format, and a script runner. There is no picture yet.
@@ -10,7 +14,7 @@ What exists today (milestone M3) is the headless simulation kernel with the flig
 - kern/: the simulation kernel. World state (tick, seed, six slots), crafts, the one command path, computer pilots, the tick step and the save format. Integers only, so every compiler gives the same bits.
 - app/ufo_cli.adb: script runner. It replays commands, prints state hashes and craft state, and exports flight records (docs/FORMAT-flight-record.md).
 - tests/: kernel tests, the test framework, script fixtures and the error-path check of the runner.
-- tools/: contract checker (inv_check), documentation check, gate runner.
+- tools/: contract checker (inv_check), documentation check, gate runner, and the generator of the README picture (readme_hero.adb; run-tests.sh checks that it reproduces docs/img/readme-hero.svg byte for byte).
 - docs/: plan, contract table (kern-vertraege.md), glossary, references, audit notes on the first version.
 
 ## Build and test
