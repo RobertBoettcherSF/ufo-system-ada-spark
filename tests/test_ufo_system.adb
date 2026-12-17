@@ -257,9 +257,16 @@ procedure Test_Ufo_System is
    begin
       Tests.Assert(State.Core_Temperature < Ufo.Human_Min_Temp, "Precondition: Temperature below minimum");
       
+      -- One call is one control step of 1 C: the temperature is never snapped to a limit.
       Ufo.Regulate_Temperature(State);
-      
-      Tests.Assert_Equal(State.Core_Temperature, Ufo.Human_Min_Temp, "Temperature should be raised to minimum");
+      Tests.Assert_Equal(State.Core_Temperature, 16, "One step heats by 1 C");
+
+      Ufo.Regulate_Temperature(State);
+      Ufo.Regulate_Temperature(State);
+      Tests.Assert_Equal(State.Core_Temperature, Ufo.Human_Min_Temp, "Three steps reach the lower comfort limit");
+
+      Ufo.Regulate_Temperature(State);
+      Tests.Assert_Equal(State.Core_Temperature, Ufo.Human_Min_Temp, "Inside the comfort range nothing changes");
    end Test_Regulate_Temperature_Low;
    
    -- Test 17: Regulate_Temperature for high temperature (not critical)
@@ -269,9 +276,16 @@ procedure Test_Ufo_System is
       Tests.Assert(State.Core_Temperature > Ufo.Human_Max_Temp and State.Core_Temperature <= Ufo.Human_Critical_Temp, 
                    "Precondition: Temperature above max but not critical");
       
+      -- One call is one control step of 1 C: the temperature is never snapped to a limit.
       Ufo.Regulate_Temperature(State);
-      
-      Tests.Assert_Equal(State.Core_Temperature, Ufo.Human_Max_Temp, "Temperature should be lowered to maximum");
+      Tests.Assert_Equal(State.Core_Temperature, 27, "One step cools by 1 C");
+
+      Ufo.Regulate_Temperature(State);
+      Ufo.Regulate_Temperature(State);
+      Tests.Assert_Equal(State.Core_Temperature, Ufo.Human_Max_Temp, "Three steps reach the upper comfort limit");
+
+      Ufo.Regulate_Temperature(State);
+      Tests.Assert_Equal(State.Core_Temperature, Ufo.Human_Max_Temp, "Inside the comfort range nothing changes");
    end Test_Regulate_Temperature_High;
    
    -- Test 18: Emergency_Cooling procedure (critical temperature)
@@ -283,7 +297,13 @@ procedure Test_Ufo_System is
       Ufo.Emergency_Cooling(State);
       
       Tests.Assert(State.Core_Temperature <= Ufo.Human_Critical_Temp, "After emergency cooling, temperature should be <= 30C");
-      Tests.Assert(State.Core_Temperature >= Ufo.Human_Max_Temp, "After emergency cooling, temperature should be >= 25C");
+      Tests.Assert_Equal(State.Core_Temperature, 30, "Emergency cooling removes exactly 5 C");
+
+      -- Just above the critical limit: the result stays above the upper comfort limit,
+      -- so no lower bound is needed in the procedure.
+      State.Core_Temperature := 31;
+      Ufo.Emergency_Cooling(State);
+      Tests.Assert_Equal(State.Core_Temperature, 26, "Emergency cooling from 31 C gives 26 C");
    end Test_Emergency_Cooling;
    
    -- Test 19: Emergency_Cooling fails when temperature is not critical
