@@ -11,6 +11,8 @@ with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Worlds; use Ufo_Kern.Worlds;
 with Ufo_Kern.Save; use Ufo_Kern.Save;
 with Ufo_Kern.Attitude;
+with Ufo_Kern.Commands; use Ufo_Kern.Commands;
+with Ufo_Kern.Sim; use Ufo_Kern.Sim;
 
 procedure Kern_Tests is
 
@@ -183,6 +185,19 @@ procedure Kern_Tests is
       Put_Value (Data, Header_Values + 1, 3);
       Decode (Data, W, St, Bad);
       Check (St = Bad_Value and then Bad = Header_Values + 1, "an unknown controller kind is refused");
+      Encode (Busy_World, Data);
+      Put_Value (Data, Header_Values + 13, Q_One / 2);   --  attitude w of slot 1
+      Decode (Data, W, St, Bad);
+      Check (St = Bad_Value and then Bad = Header_Values + 13, "an attitude that is not of unit length is refused");
+      declare
+         E : Event_List;
+      begin
+         W := New_World (3, [1 => Human, others => Empty]);
+         W.Slots (1).Ship.Position := (Coord'Last - 10, Coord'First + 10, 0);
+         Step (W, [(1, Set_Translation, 1_000, -1_000, 0, 0)], E);
+         Check (W.Slots (1).Ship.Position = (Coord'First + 989, Coord'Last - 989, 0),
+                "leaving the sector on one side enters it on the other");
+      end;
    end Test_Inv_Bounds_Hold;
 
    procedure Test_Inv_Attitude_Unit_Length is
@@ -228,6 +243,234 @@ procedure Kern_Tests is
              "rotation keeps the length of the largest demand");
    end Test_Attitude_Quarter_Turn;
 
+   function Cmd (Slot : I64; Kind : Command_Kind; P1, P2, P3, P4 : I64 := 0) return Command is
+     (Slot => Slot, Kind => Kind, P1 => P1, P2 => P2, P3 => P3, P4 => P4);
+
+   No_Commands : constant Command_List (1 .. 0) := [others => Cmd (1, Noop)];
+
+   procedure Steps (W : in out World; N : Natural) is
+      E : Event_List;
+   begin
+      for I in 1 .. N loop
+         Step (W, No_Commands, E);
+      end loop;
+   end Steps;
+
+   type Timed is record
+      Tick : Tick_Count;
+      C    : Command;
+   end record;
+   type Script is array (Positive range <>) of Timed;
+
+   --  Runs W up to tick Last_Tick, giving each scripted command at its tick.
+   procedure Run (W : in out World; S : Script; Last_Tick : Tick_Count) is
+      E : Event_List;
+   begin
+      while W.Tick < Last_Tick loop
+         declare
+            N    : Natural := 0;
+            List : Command_List (1 .. Max_Commands);
+         begin
+            for T of S loop
+               if T.Tick = W.Tick then
+                  N := N + 1;
+                  List (N) := T.C;
+               end if;
+            end loop;
+            Step (W, List (1 .. N), E);
+         end;
+      end loop;
+   end Run;
+
+   --  A busy run: flying, turning, a refused command, an AI slot, a flight
+   --  test, a destination and Auto there and back.
+   Flight : constant Script :=
+     [(0, Cmd (1, Set_Translation, 50_000, 0, 1_000)),
+      (0, Cmd (2, Set_Rotation, 0, 0, 30_000)),
+      (5, Cmd (1, Set_Rotation, 1_000, 2_000, 3_000)),
+      (9, Cmd (3, Set_Translation, 5, 5, 5)),
+      (20, Cmd (1, Toggle_Flight_Test)),
+      (40, Cmd (2, Set_Slot_Controller, 2)),
+      (60, Cmd (1, Toggle_Flight_Test)),
+      (61, Cmd (1, Set_Destination, 1_000_000, 2_000_000, 0, 1)),
+      (62, Cmd (1, Toggle_Auto)),
+      (63, Cmd (1, Set_Translation, 1, 1, 1)),
+      (100, Cmd (1, Toggle_Auto)),
+      (101, Cmd (1, Set_Translation, -70_000, 20_000, 0)),
+      (150, Cmd (4, Toggle_Flight_Test)),
+      (151, Cmd (2, Set_Slot_Controller, 1)),
+      (152, Cmd (2, Set_Translation, 0, 9_000, 0)),
+      (200, Cmd (4, Toggle_Flight_Test)),
+      (250, Cmd (1, Hold_Station))];
+
+   Flight_Kinds : constant Kind_Array := [Human, Human, Empty, Human, Empty, AI];
+
+   procedure Test_Inv_Tick_Is_Exact is
+      W  : World := New_World (9, [1 => Human, others => Empty]);
+      X0 : constant Coord := W.Slots (1).Ship.Position.X;
+      E  : Event_List;
+   begin
+      Start ("Inv_Tick_Is_Exact");
+      Step (W, [Cmd (1, Set_Translation, 1_000, 0, -7)], E);
+      Check (W.Tick = 1, "one step is one tick");
+      Steps (W, 63);
+      Check (W.Tick = Ticks_Per_Second, "64 steps are one second");
+      Check (W.Slots (1).Ship.Position.X = X0 + 64_000, "1000 um per tick give 64 mm per second");
+      Check (W.Slots (1).Ship.Position.Z = 500_000_000 - 64 * 7, "every axis moves exactly");
+      Check (W.Seed = 9, "the seed never changes");
+   end Test_Inv_Tick_Is_Exact;
+
+   procedure Test_Inv_Command_Order is
+      A, B   : World := New_World (5, [Human, Human, Empty, Empty, Empty, Empty]);
+      EA, EB : Event_List;
+   begin
+      Start ("Inv_Command_Order");
+      Step (A, [Cmd (2, Set_Translation, 9, 0, 0), Cmd (1, Set_Translation, 1, 0, 0),
+                Cmd (7, Noop), Cmd (1, Set_Rotation, 0, 0, 5)], EA);
+      Step (B, [Cmd (1, Set_Translation, 1, 0, 0), Cmd (7, Noop), Cmd (1, Set_Rotation, 0, 0, 5),
+                Cmd (2, Set_Translation, 9, 0, 0)], EB);
+      Check (A = B and then World_Hash (A) = World_Hash (B), "interleaving of slots does not matter");
+      Check (EA = EB, "events come out in the same order");
+      Check (EA.Count = 4 and then EA.Items (1).Reason = Bad_Slot and then EA.Items (2).Slot = 1
+             and then EA.Items (4).Slot = 2, "bad slot first, then slot 1, then slot 2");
+      Step (A, [Cmd (1, Set_Translation, 3, 0, 0), Cmd (1, Set_Translation, 4, 0, 0)], EA);
+      Check (A.Slots (1).Ship.Velocity.X = 4, "inside a slot the later command wins");
+   end Test_Inv_Command_Order;
+
+   --  True when stepping W with C gives the same world as an empty step and
+   --  one event with the expected reason.
+   function Refuses (W : World; C : Command; Why : Refusal) return Boolean is
+      A  : World := W;
+      B  : World := W;
+      E  : Event_List;
+      E0 : Event_List;
+   begin
+      Step (A, [C], E);
+      Step (B, No_Commands, E0);
+      return A = B and then E.Count = E0.Count + 1
+        and then (for some I in 1 .. E.Count => E.Items (I).Reason = Why
+                    and then E.Items (I).Kind = C.Kind and then E.Items (I).Source = From_Human);
+   end Refuses;
+
+   procedure Test_Inv_Interlock_Refuses_Cleanly is
+      W : World := New_World (11, [Human, AI, Empty, Empty, Empty, Empty]);
+      E : Event_List;
+   begin
+      Start ("Inv_Interlock_Refuses_Cleanly");
+      Check (Refuses (W, Cmd (0, Noop), Bad_Slot), "slot 0");
+      Check (Refuses (W, Cmd (7, Noop), Bad_Slot), "slot 7");
+      Check (Refuses (W, Cmd (3, Set_Translation, 1, 1, 1), Empty_Slot), "empty slot");
+      Check (Refuses (W, Cmd (2, Set_Translation, 1, 1, 1), Wrong_Controller), "a human cannot steer an AI slot");
+      Check (Refuses (W, Cmd (1, Set_Translation, Demand_Limit + 1, 0, 0), Out_Of_Range), "translation too fast");
+      Check (Refuses (W, Cmd (1, Set_Rotation, 0, -Rate_Limit - 1, 0), Out_Of_Range), "rotation too fast");
+      Check (Refuses (W, Cmd (1, Set_Destination, Position_Limit, 0, 0, 0), Out_Of_Range), "destination outside");
+      Check (Refuses (W, Cmd (1, Set_Destination, 0, 0, 0, 2), Out_Of_Range), "unknown destination kind");
+      Check (Refuses (W, Cmd (1, Set_Slot_Controller, 3), Out_Of_Range), "unknown controller kind");
+      Check (Refuses (W, Cmd (1, Toggle_Auto), No_Destination), "Auto without destination");
+      Step (W, [Cmd (2, Set_Slot_Controller, 0)], E);
+      Check (Refuses (W, Cmd (1, Set_Slot_Controller, 0), Last_Occupied_Slot), "the last pilot cannot leave");
+      Step (W, [Cmd (1, Set_Destination, 0, 0, 0, 0), Cmd (1, Toggle_Auto)], E);
+      Check (Refuses (W, Cmd (1, Set_Translation, 1, 0, 0), Computer_Has_Control), "no stick input in Auto");
+      Check (Refuses (W, Cmd (1, Set_Rotation, 1, 0, 0), Computer_Has_Control), "no turning in Auto");
+      Check (Refuses (W, Cmd (1, Hold_Station), Computer_Has_Control), "no hold in Auto");
+      Check (Refuses (W, Cmd (1, Toggle_Flight_Test), Mode_Busy), "no flight test during Auto");
+      Step (W, [Cmd (1, Toggle_Auto), Cmd (1, Toggle_Flight_Test)], E);
+      Check (Refuses (W, Cmd (1, Toggle_Auto), Mode_Busy), "no Auto during a flight test");
+      Check (Refuses (W, Cmd (1, Set_Destination, 0, 0, 0, 0), Mode_Busy), "no destination during a flight test");
+      Check (Validate (W, Cmd (1, Set_Slot_Controller, 2), From_AI) = Wrong_Controller,
+             "computer pilots cannot change controllers");
+   end Test_Inv_Interlock_Refuses_Cleanly;
+
+   procedure Test_Inv_Slot_Switch_Keeps_Craft is
+      W      : World := New_World (13, [Human, Human, Empty, Empty, Empty, Empty]);
+      Before : Craft;
+   begin
+      Start ("Inv_Slot_Switch_Keeps_Craft");
+      Run (W, [(0, Cmd (1, Set_Translation, 10, 20, 30)), (0, Cmd (1, Set_Rotation, 0, 100, 0))], 10);
+      Before := W.Slots (1).Ship;
+      Apply (W, Cmd (1, Set_Slot_Controller, 2));
+      Check (W.Slots (1).Kind = AI and then W.Slots (1).Ship = Before, "human to AI keeps the craft");
+      Apply (W, Cmd (1, Set_Slot_Controller, 1));
+      Check (W.Slots (1).Kind = Human and then W.Slots (1).Ship = Before, "AI to human keeps the craft");
+      Apply (W, Cmd (1, Set_Slot_Controller, 0));
+      Check (W.Slots (1).Kind = Empty and then W.Slots (1).Ship = New_Craft (1), "leaving resets the craft");
+      Apply (W, Cmd (3, Set_Slot_Controller, 2));
+      Check (W.Slots (3).Kind = AI and then W.Slots (3).Ship = New_Craft (3), "joining gives a fresh craft");
+   end Test_Inv_Slot_Switch_Keeps_Craft;
+
+   procedure Test_Inv_Rotation_Leaves_Trajectory is
+      A : World := New_World (17, [1 => Human, others => Empty]);
+      B : World := A;
+   begin
+      Start ("Inv_Rotation_Leaves_Trajectory");
+      Run (A, [(0, Cmd (1, Set_Translation, 5_000, -300, 70)),
+               (0, Cmd (1, Set_Rotation, Rate_Limit, 0, -Rate_Limit)),
+               (90, Cmd (1, Set_Rotation, 0, 12_345, 0))], 200);
+      Run (B, [(0, Cmd (1, Set_Translation, 5_000, -300, 70))], 200);
+      Check (A.Slots (1).Ship.Attitude /= B.Slots (1).Ship.Attitude, "the turning craft has another attitude");
+      Check (A.Slots (1).Ship.Position = B.Slots (1).Ship.Position, "but the same position");
+      Check (A.Slots (1).Ship.Velocity = B.Slots (1).Ship.Velocity, "and the same velocity");
+   end Test_Inv_Rotation_Leaves_Trajectory;
+
+   procedure Test_Inv_Seed_Reproduces_Run is
+      A : World := New_World (42, Flight_Kinds);
+      B : World := New_World (42, Flight_Kinds);
+      C : World := New_World (43, Flight_Kinds);
+   begin
+      Start ("Inv_Seed_Reproduces_Run");
+      Run (A, Flight, 300);
+      Run (B, Flight, 300);
+      Run (C, Flight, 300);
+      Check (A = B and then World_Hash (A) = World_Hash (B), "same seed and commands give the same world");
+      Check (A.Slots (1).Ship.Test_Seed /= 0 and then A.Slots (1).Ship.Test_Seed = B.Slots (1).Ship.Test_Seed,
+             "flight-test seeds repeat");
+      Check (A.Slots (1).Ship.Test_Seed /= A.Slots (4).Ship.Test_Seed, "two flight tests get two seeds");
+      Check (C.Slots (1).Ship.Test_Seed /= A.Slots (1).Ship.Test_Seed, "another seed gives other test seeds");
+      Check (World_Hash (C) /= World_Hash (A), "another seed gives another hash");
+   end Test_Inv_Seed_Reproduces_Run;
+
+   procedure Test_Inv_Mode_Toggle_Returns_Manual is
+      W : World := New_World (19, [1 => Human, others => Empty]);
+   begin
+      Start ("Inv_Mode_Toggle_Returns_Manual");
+      Run (W, [(0, Cmd (1, Set_Translation, 100, 0, 0)),
+               (1, Cmd (1, Set_Destination, 7, 8, 9, 1)),
+               (2, Cmd (1, Toggle_Auto))], 3);
+      Check (W.Slots (1).Ship.Mode = Auto and then W.Slots (1).Ship.Phase = Cruise, "Auto takes over");
+      Check (W.Slots (1).Ship.Dest_Kind = On_Surface and then W.Slots (1).Ship.Destination = (7, 8, 9),
+             "a surface destination is kept for the landing");
+      Check (W.Slots (1).Ship.Velocity = Zero_Speed, "Auto holds station in M2");
+      Run (W, [(3, Cmd (1, Toggle_Auto))], 4);
+      Check (W.Slots (1).Ship.Mode = Manual and then W.Slots (1).Ship.Phase = Idle, "Auto toggles back to Manual");
+      Run (W, [(4, Cmd (1, Toggle_Flight_Test))], 5);
+      Check (W.Slots (1).Ship.Mode = Flight_Test and then not W.Slots (1).Ship.Export_Ready, "flight test starts");
+      Run (W, [], 4 + 1 + 64);
+      Check (W.Slots (1).Ship.Test_Ticks = 65 and then W.Slots (1).Ship.Test_Samples = 4,
+             "65 ticks of test give 4 samples at 4 Hz");
+      Run (W, [(69, Cmd (1, Toggle_Flight_Test))], 70);
+      Check (W.Slots (1).Ship.Mode = Manual and then W.Slots (1).Ship.Export_Ready,
+             "stopping the test returns to Manual and marks the export");
+      Check (W.Slots (1).Ship.Test_Ticks = 65, "the record stops with the test");
+   end Test_Inv_Mode_Toggle_Returns_Manual;
+
+   procedure Test_Inv_Replay_Same_Hash is
+      Straight : World := New_World (77, Flight_Kinds);
+      Split    : World := New_World (77, Flight_Kinds);
+      Data     : Encoded_World;
+      St       : Decode_Status;
+      Bad      : Natural;
+   begin
+      Start ("Inv_Replay_Same_Hash");
+      Run (Straight, Flight, 300);
+      Run (Split, Flight, 150);
+      Encode (Split, Data);
+      Split := New_World (1, [others => AI]);
+      Decode (Data, Split, St, Bad);
+      Check (St = Ok, "the mid-run save loads");
+      Run (Split, Flight, 300);
+      Check (World_Hash (Split) = World_Hash (Straight), "save and load in the middle keeps the hash");
+   end Test_Inv_Replay_Same_Hash;
+
 begin
    Test_Base_Ints;
    Test_Base_Hash;
@@ -238,5 +481,13 @@ begin
    Test_Inv_Bounds_Hold;
    Test_Inv_Attitude_Unit_Length;
    Test_Attitude_Quarter_Turn;
+   Test_Inv_Tick_Is_Exact;
+   Test_Inv_Command_Order;
+   Test_Inv_Interlock_Refuses_Cleanly;
+   Test_Inv_Slot_Switch_Keeps_Craft;
+   Test_Inv_Rotation_Leaves_Trajectory;
+   Test_Inv_Seed_Reproduces_Run;
+   Test_Inv_Mode_Toggle_Returns_Manual;
+   Test_Inv_Replay_Same_Hash;
    Finish;
 end Kern_Tests;

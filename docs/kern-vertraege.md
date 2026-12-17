@@ -12,5 +12,13 @@ carries it too; the plain-Ada build checks those at run time (`-gnata`).
 | --- | --- | --- | --- |
 | Roundtrip_Identity | Ufo_Kern.Save | Decoding the bytes of Encode (W) gives Ok and exactly W; the hash survives the round trip. | Test_Inv_Roundtrip_Identity |
 | Format_Version_Checked | Ufo_Kern.Save | Another magic or format version is refused (Bad_Magic, Bad_Version); nothing is converted or guessed. | Test_Inv_Format_Version_Checked |
-| Bounds_Hold | Ufo_Kern.Save | Every decoded value is range-checked and the first bad index is reported; a world without occupied slot is refused; Step keeps every value in range. | Test_Inv_Bounds_Hold |
+| Bounds_Hold | Ufo_Kern.Save | Every decoded value is range-checked and the first bad index is reported; a world without occupied slot or with a non-unit attitude is refused; Step keeps every value in range. | Test_Inv_Bounds_Hold |
 | Attitude_Unit_Length | Ufo_Kern.Attitude | Integrating any rates keeps the quaternion within 2**34 of unit length (|q|**2 = 2**60) for any number of ticks; tested over one million ticks. | Test_Inv_Attitude_Unit_Length |
+| Slot_Switch_Keeps_Craft | Ufo_Kern.Commands | Human to AI and back keeps the craft exactly; only joining or leaving (from or to Empty) gives a fresh craft. | Test_Inv_Slot_Switch_Keeps_Craft |
+| Mode_Toggle_Returns_Manual | Ufo_Kern.Commands | Toggle_Auto and Toggle_Flight_Test switch into their mode and back to Manual; the craft then holds station; stopping a flight test marks its export ready. | Test_Inv_Mode_Toggle_Returns_Manual |
+| Tick_Is_Exact | Ufo_Kern.Sim | Each Step adds exactly one tick (1/64 s) and moves each occupied craft by exactly its velocity. | Test_Inv_Tick_Is_Exact |
+| Command_Order | Ufo_Kern.Sim | Interleaving commands of different slots does not change the result; inside one slot the list order counts. | Test_Inv_Command_Order |
+| Interlock_Refuses_Cleanly | Ufo_Kern.Sim | A refused command changes nothing; it only gives an event with its reason. | Test_Inv_Interlock_Refuses_Cleanly |
+| Rotation_Leaves_Trajectory | Ufo_Kern.Sim | Turning the craft does not change its velocity or path; a translation is turned into the world frame once, when it is given. | Test_Inv_Rotation_Leaves_Trajectory |
+| Seed_Reproduces_Run | Ufo_Kern.Sim | The same seed and the same human commands give the same world and hash, including the flight-test seeds. | Test_Inv_Seed_Reproduces_Run |
+| Replay_Same_Hash | Ufo_Kern.Sim | Save and load in the middle of a run, then going on, gives the same hash as running straight through. | Test_Inv_Replay_Same_Hash |
