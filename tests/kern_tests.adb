@@ -10,6 +10,7 @@ with Ufo_Kern; use Ufo_Kern;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Worlds; use Ufo_Kern.Worlds;
 with Ufo_Kern.Save; use Ufo_Kern.Save;
+with Ufo_Kern.Attitude;
 
 procedure Kern_Tests is
 
@@ -184,6 +185,49 @@ procedure Kern_Tests is
       Check (St = Bad_Value and then Bad = Header_Values + 1, "an unknown controller kind is refused");
    end Test_Inv_Bounds_Hold;
 
+   procedure Test_Inv_Attitude_Unit_Length is
+      use Ufo_Kern.Attitude;
+      Q  : Quat := Identity;
+      Ok : Boolean := True;
+   begin
+      Start ("Inv_Attitude_Unit_Length");
+      for I in 1 .. 1_000_000 loop
+         Integrate (Q, (Rate_Limit, -(Rate_Limit / 3), 12_345));
+         Ok := Ok and then Is_Unit (Q);
+      end loop;
+      Check (Ok, "unit length held for one million ticks at the rate limit");
+      Check (abs (Norm_Squared (Q) - Unit_Squared) <= 2**33, "final error is well inside the tolerance");
+      Q := Identity;
+      for I in 1 .. 1_000 loop
+         Integrate (Q, (0, 0, 0));
+      end loop;
+      Check (Q = Identity, "zero rates leave the attitude unchanged");
+   end Test_Inv_Attitude_Unit_Length;
+
+   procedure Test_Attitude_Quarter_Turn is
+      use Ufo_Kern.Attitude;
+      Q : Quat := Identity;
+      V : Speed_Vec;
+      --  pi/2 spread over 64 ticks, in Q30 radians per tick.
+      Yaw : constant Rate := 26_353_589;
+   begin
+      Start ("Attitude_Quarter_Turn");
+      V := To_World (Identity, (1_000_000, -2, 3));
+      Check (V = (1_000_000, -2, 3), "identity leaves vectors unchanged");
+      for I in 1 .. 64 loop
+         Integrate (Q, (0, 0, Yaw));
+      end loop;
+      V := To_World (Q, (1_000_000, 0, 0));
+      Check (abs V.X <= 200 and then abs (V.Y - 1_000_000) <= 200 and then abs V.Z <= 2,
+             "a quarter yaw turns craft +X into world +Y");
+      V := To_World (Q, (0, 0, 1_000_000));
+      Check (abs V.X <= 2 and then abs V.Y <= 2 and then abs (V.Z - 1_000_000) <= 2,
+             "yaw leaves the vertical axis alone");
+      V := To_World (Q, (Demand_Limit, Demand_Limit, Demand_Limit));
+      Check (abs (V.X * V.X + V.Y * V.Y + V.Z * V.Z - 3 * Demand_Limit**2) <= 2**34,
+             "rotation keeps the length of the largest demand");
+   end Test_Attitude_Quarter_Turn;
+
 begin
    Test_Base_Ints;
    Test_Base_Hash;
@@ -192,5 +236,7 @@ begin
    Test_Inv_Roundtrip_Identity;
    Test_Inv_Format_Version_Checked;
    Test_Inv_Bounds_Hold;
+   Test_Inv_Attitude_Unit_Length;
+   Test_Attitude_Quarter_Turn;
    Finish;
 end Kern_Tests;
