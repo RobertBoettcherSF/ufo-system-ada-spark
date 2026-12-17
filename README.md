@@ -1,127 +1,49 @@
 # ufo-system-ada-spark
 
-Ada SPARK implementation of the UAP in the Gimbal video.
+A small Ada (SPARK-ready) model of a craft that holds its position against strong wind, spins about its own axis without changing its path, and switches between hover, atmospheric cruise and interstellar travel. It is inspired by publicly described flight observations of unidentified aerial phenomena.
 
-## Project Structure
+Direction: this repository is being turned into a first-person flight simulation that runs in the browser (plain Ada compiled to WebAssembly, desktop and phone). The plan is in docs/PLAN-flight-sim.md. What exists today is the terminal model described below.
 
-```
-ufo-system-ada-spark/
-├── src/                    # SPARK-verified core library
-│   ├── ufo_system.ads      # Package specification (SPARK_Mode)
-│   ├── ufo_system.adb      # Package implementation (SPARK_Mode)
-│   └── ufo_system.gpr      # Library project file
-├── app/                    # Terminal application
-│   └── main.adb            # Main executable with interactive CLI
-├── tests/                  # Comprehensive test suite
-│   ├── ufo_system_tests.ads   # Test framework specification
-│   ├── ufo_system_tests.adb   # Test framework implementation
-│   ├── test_ufo_system.adb     # UFO System test cases
-│   └── run_tests.adb           # Test runner executable
-├── ufo_system.gpr          # Main project file
-├── Makefile               # Build automation
-└── README.md
-```
+## Layout
 
-## Building
+- src/ufo_system.ads and src/ufo_system.adb: the core package (state record, contracts).
+- app/main.adb: terminal application (interactive mode and a scripted demo).
+- tests/: the test framework, the test cases and two helpers (a probe for the runner's exit status and a scripted terminal check).
+- run-tests.sh: builds everything and runs every check.
+- tools/check_docs.sh: checks the documentation and the licence.
+- tools/gates.sh and tools/gates.list: the same checks as resumable gates for both compilers.
+- docs/: plan, glossary, references, audit notes.
 
-### Using Makefile (Recommended)
+## Build and test
 
-```bash
-# Build everything
-make build
+You need GNAT 12 or newer (gnatmake). The reference compiler is GNAT 12.3.
 
-# Or build specific targets
-make all          # Build everything
-make run          # Build and run interactive application
-make demo         # Build and run demonstration
-make test         # Build and run test suite
-make clean        # Clean build artifacts
-```
+    ./run-tests.sh
 
-### Using GPRBuild Directly
+The script builds the tests and the terminal application with contracts on and every warning treated as an error, links the Ada runtime statically, runs the tests, runs the demo, runs scripted terminal sessions and checks the documentation. It prints one summary line per step and ends with "smoke ok". The exit status is the verdict.
 
-```bash
-# Build the main application
-gprbuild -P ufo_system.gpr
+To use another compiler: GNATMAKE=/path/to/gnatmake ./run-tests.sh
 
-# Build the test suite
-gprbuild -P tests/ufo_tests.gpr
+## Run the terminal application
 
-# Run SPARK verification
-cd src
-gprbuild -P ufo_system.gpr --target=prove
-```
+    ./obj/native/main          # interactive mode, type help
+    ./obj/native/main demo     # scripted demonstration
+    ./obj/native/main help     # usage
 
-## Running
+Interactive commands (type help for the exact list): state, rotate, wind <knots>, mode <hover|interstellar|cruise>, speed, altitude, heading, temp, env, obstacle, calculate_target, adjust, regulate_temp, emergency_cool, damage, repair, quit.
 
-### Interactive Terminal Application
+## Behaviour notes
 
-```bash
-# Run in interactive mode (default)
-./bin/main
+- wind <knots> needs a hull above 50 percent and an atmosphere; in vacuum only a wind of 0 is accepted.
+- One regulate_temp is one control step: 1 C towards the comfort range (18 to 25 C). Above 30 C the emergency cooling removes 5 C.
+- The values in this model are placeholders from the first version of the repository and are being checked one by one; see docs/AUDIT-legacy.md.
 
-# Or use make
-make run
-```
+## SPARK
 
-**Interactive Commands:**
-- `state` - Show current UFO state
-- `rotate` - Engage rotation
-- `wind <knots>` - Compensate for wind (requires hull integrity > 50%)
-- `mode <hover|interstellar|cruise>` - Set propulsion mode
-- `damage <percent>` - Damage hull by percentage
-- `repair <percent>` - Repair hull by percentage
-- `help` - Show available commands
-- `quit` - Exit
+The core package carries SPARK_Mode and contracts. A proof run is optional and not part of the checks yet:
 
-### Demonstration Mode
+    gnatprove -P src/ufo_system.gpr
 
-```bash
-./bin/main demo
-# or
-make demo
-```
+## Licence
 
-Runs a pre-programmed demonstration of all UFO System features.
-
-### Test Suite
-
-```bash
-./bin/run_tests
-# or
-make test
-```
-
-Runs 12 comprehensive test cases covering:
-- Initial state validation
-- Rotation engagement
-- Wind compensation (including edge cases)
-- Propulsion mode changes
-- Hull integrity management
-- SPARK pre-condition enforcement
-- State isolation between operations
-- Sequential operation validation
-
-## SPARK Verification
-
-The core `ufo_system` package in `src/` is written in SPARK mode with:
-- Pre-conditions (e.g., hull integrity > 50% for wind compensation)
-- Post-conditions (e.g., rotation state after engagement)
-- Dependency contracts
-
-To verify with SPARK:
-
-```bash
-cd src
-gprbuild -P ufo_system.gpr --target=prove
-```
-
-## Project Files
-
-- **ufo_system.gpr** (root): Main project file for building the application
-- **src/ufo_system.gpr**: Library project for SPARK verification
-- **tests/ufo_tests.gpr**: Test suite project file
-
-## License
-
-MIT License - see LICENSE file for details.
+MIT, see LICENSE.

@@ -1,17 +1,14 @@
--- Project file for UFO System SPARK library
--- This is the core SPARK-verified library
-
-library project Ufo_System_Lib is
+-- Project file for the SPARK proof of the core package (gnatprove -P src/ufo_system.gpr).
+-- Not used by run-tests.sh, which builds with gnatmake. Proofs start after the feature freeze.
+project Ufo_System is
    for Source_Dirs use (".");
-   for Object_Dir use "../obj/lib";
-   
+   for Object_Dir use "../obj/proof";
+
    package Compiler is
-      -- SPARK mode with all warnings and assertions enabled
-      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnata", "-O2");
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatwa", "-gnata");
    end Compiler;
-   
+
    package Prove is
-      -- Formal verification configuration
-      for Proof_Switches ("Ada") use ("--level=4", "--mode=all", "--report=all");
+      for Proof_Switches ("Ada") use ("--level=1");
    end Prove;
-end Ufo_System_Lib;
+end Ufo_System;
