@@ -32,6 +32,8 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             return Empty_Slot;
          elsif (Source = From_Human) /= (L.Kind = Human) then
             return Wrong_Controller;
+         elsif Is_Destroyed (L.Ship) and then C.Kind /= Noop then
+            return Craft_Destroyed;
          end if;
          case C.Kind is
             when Noop | Set_Slot_Controller =>

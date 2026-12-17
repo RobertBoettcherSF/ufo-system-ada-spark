@@ -54,7 +54,9 @@ package Ufo_Kern.Motion with SPARK_Mode, Pure is
    -- INV: Velocity_Continuity
    --  Every tick each axis changes its velocity by at most Accel_Max and
    --  its acceleration by at most Jerk of the craft's profile; Hull_Accel is
-   --  the velocity change of the tick.
+   --  the velocity change of the tick. Not covered: the vertical axis in a
+   --  tick with a contact (Ufo_Kern.Sim), the destruction of a craft, and
+   --  the Landed hover, which follows the sea.
 
    -- INV: Arrives_Exactly
    --  On one axis, from velocity V at rest acceleration towards a wanted

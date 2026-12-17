@@ -34,7 +34,8 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
       No_Destination,        --  Auto needs a destination
       Mode_Busy,             --  the other automatic mode is running
       Last_Occupied_Slot,    --  the last occupied slot cannot be emptied
-      Not_At_Rest);          --  the profile changes only while the craft rests
+      Not_At_Rest,           --  the profile changes only while the craft rests
+      Craft_Destroyed);      --  the craft of this slot is destroyed
 
    Max_Commands : constant := 64;   --  per tick
    type Command_List is array (Positive range <>) of Command;

@@ -1,30 +1,16 @@
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Motion;
 with Ufo_Kern.Pilots;
+with Ufo_Kern.Sea;
 
 package body Ufo_Kern.Sim with SPARK_Mode is
 
-   --  The sector is a torus in M2: leaving one side enters the other.
+   --  The sector wraps around in X and Y: leaving one side enters the other.
    function Wrap (P : I64) return Coord is
      (if P >= Position_Limit then P - 2 * Position_Limit
       elsif P < -Position_Limit then P + 2 * Position_Limit
       else P)
      with Pre => P in -2 * Position_Limit .. 2 * Position_Limit - 1;
-
-   procedure Move (Ship : in out Craft) is
-   begin
-      if Ship.Mode = Flight_Test then
-         Ship.Test_Ticks := Ship.Test_Ticks + 1;
-         if Ship.Test_Ticks mod Sample_Interval = 0 then
-            Ship.Test_Samples := Ship.Test_Samples + 1;
-         end if;
-      end if;
-      Ufo_Kern.Motion.Rotate (Ship);
-      Ufo_Kern.Motion.Translate (Ship);
-      Ship.Position := (Wrap (Ship.Position.X + Ship.Velocity.X),
-                        Wrap (Ship.Position.Y + Ship.Velocity.Y),
-                        Wrap (Ship.Position.Z + Ship.Velocity.Z));
-   end Move;
 
    procedure Step (W : in out World; Commands : Command_List; Events : out Event_List) is
       R   : Refusal;
@@ -34,10 +20,81 @@ package body Ufo_Kern.Sim with SPARK_Mode is
       procedure Note (C : Command; Source : Source_Kind; R : Refusal) is
       begin
          Events.Count := Events.Count + 1;
-         Events.Items (Events.Count) := (Slot => C.Slot, Kind => C.Kind, Source => Source, Reason => R);
+         Events.Items (Events.Count) :=
+           (Slot => C.Slot, What => Command_Result, Kind => C.Kind, Source => Source, Reason => R, Value => 0);
       end Note;
+
+      procedure Note_World (S : Slot_Index; What : Event_Kind; Value : I64) is
+      begin
+         Events.Count := Events.Count + 1;
+         Events.Items (Events.Count) :=
+           (Slot => I64 (S), What => What, Kind => Noop, Source => From_Human, Reason => None, Value => Value);
+      end Note_World;
+
+      procedure Move (S : Slot_Index) is
+         Ship   : Craft renames W.Slots (S).Ship;
+         V0     : constant Speed_Vec := Ship.Velocity;
+         Z      : I64;
+         Ground : I64;
+         Damage : I64;
+      begin
+         if Is_Destroyed (Ship) then
+            return;
+         end if;
+         if Ship.Mode = Flight_Test then
+            Ship.Test_Ticks := Ship.Test_Ticks + 1;
+            if Ship.Test_Ticks mod Sample_Interval = 0 then
+               Ship.Test_Samples := Ship.Test_Samples + 1;
+            end if;
+         end if;
+         Ufo_Kern.Motion.Rotate (Ship);
+         Ufo_Kern.Motion.Translate (Ship);
+         Ship.Position.X := Wrap (Ship.Position.X + Ship.Velocity.X);
+         Ship.Position.Y := Wrap (Ship.Position.Y + Ship.Velocity.Y);
+         Z := Ship.Position.Z + Ship.Velocity.Z;
+         Ground := Ufo_Kern.Sea.Height (W.Seed, Ship.Position.X, Ship.Position.Y, W.Tick + 1) + Ship.Radius;
+         if Z < Ground then
+            Damage := (if Ship.Velocity.Z < 0 then (-Ship.Velocity.Z) / Damage_Step else 0);
+            Z := Ground;
+            if Ship.Velocity.Z < 0 then
+               Ship.Velocity.Z := -Ship.Velocity.Z / 2;
+            end if;
+            Ship.Accel_State.Z := 0;
+            Ship.Hull_Accel.Z := Ship.Velocity.Z - V0.Z;
+            Note_World (S, Surface_Contact, Damage);
+            if Damage >= Ship.Hull then
+               Ship.Hull := 0;
+            else
+               Ship.Hull := Ship.Hull - Damage;
+            end if;
+         elsif Z > Sector_Top - Ship.Radius then
+            Z := Sector_Top - Ship.Radius;
+            if Ship.Velocity.Z > 0 then
+               Ship.Velocity.Z := 0;
+            end if;
+            Ship.Accel_State.Z := 0;
+            Ship.Hull_Accel.Z := Ship.Velocity.Z - V0.Z;
+            Note_World (S, Top_Contact, 0);
+         end if;
+         Ship.Position.Z := Z;
+         if Is_Destroyed (Ship) then
+            Ship.Velocity := Zero_Speed;
+            Ship.Demand := Zero_Speed;
+            Ship.Accel_State := (0, 0, 0);
+            Ship.Rates := Zero_Rate;
+            Ship.Rate_Target := Zero_Rate;
+            Ship.Rate_Accel := (0, 0, 0);
+            if Ship.Mode = Flight_Test then
+               Ship.Export_Ready := True;
+            end if;
+            Ship.Mode := Manual;
+            Ship.Phase := Idle;
+            Note_World (S, Craft_Destroyed, 0);
+         end if;
+      end Move;
    begin
-      Events := (Items => [others => (Slot => 0, Kind => Noop, Source => From_Human, Reason => None)],
+      Events := (Items => [others => (Slot => 0, What => Command_Result, Kind => Noop, Source => From_Human,
+                                      Reason => None, Value => 0)],
                  Count => 0);
       for X of Commands loop
          if X.Slot not in 1 .. Max_Slots then
@@ -69,7 +126,7 @@ package body Ufo_Kern.Sim with SPARK_Mode is
       end loop;
       for S in Slot_Index loop
          if W.Slots (S).Kind /= Empty then
-            Move (W.Slots (S).Ship);
+            Move (S);
          end if;
       end loop;
       W.Tick := W.Tick + 1;

@@ -2,21 +2,36 @@
 --
 --  Order inside Step: commands with a slot number outside 1 .. 6 are refused
 --  first; then human commands slot by slot (1 to 6), in list order inside a
---  slot; then the AI of every AI slot; then motion of every occupied craft;
---  then the tick counter. Every command gives one event.
+--  slot; then the AI of every AI slot; then motion of every occupied craft
+--  (rotation, translation, way, then the contacts with the sea below and the
+--  sector top); then the tick counter. Every command gives one event; every
+--  contact and every destruction gives one event too.
 with Ufo_Kern.Worlds; use Ufo_Kern.Worlds;
 with Ufo_Kern.Commands; use Ufo_Kern.Commands;
 
 package Ufo_Kern.Sim with SPARK_Mode, Pure is
 
-   Max_Events : constant := Max_Commands + Max_Slots;
+   Max_Events : constant := Max_Commands + 4 * Max_Slots;
+
+   type Event_Kind is
+     (Command_Result,    --  one per command: Kind, Source, Reason
+      Surface_Contact,   --  the craft touched the sea; Value: hull damage
+      Top_Contact,       --  the craft touched the sector top (no damage)
+      Craft_Destroyed,   --  the hull reached 0
+      Recorder_Full);    --  a flight test stopped because its record is full
 
    type Event is record
       Slot   : I64;
-      Kind   : Command_Kind;
-      Source : Source_Kind;
-      Reason : Refusal;   --  None: accepted
+      What   : Event_Kind;
+      Kind   : Command_Kind;   --  Command_Result only, else Noop
+      Source : Source_Kind;    --  Command_Result only, else From_Human
+      Reason : Refusal;        --  None: accepted (and for every other event)
+      Value  : I64;
    end record;
+
+   Damage_Step : constant := 15_625;
+   --  um per tick of downward speed at a sea contact per hull point lost
+   --  (1 point per m/s; game parameter).
 
    type Event_Array is array (1 .. Max_Events) of Event;
 
@@ -33,7 +48,25 @@ package Ufo_Kern.Sim with SPARK_Mode, Pure is
    -- INV: Tick_Is_Exact
    --  Every Step advances the tick by exactly 1 (1/64 s) and moves every
    --  occupied craft by exactly its velocity in micrometres per tick (the
-   --  velocity of the new tick, after the motion law).
+   --  velocity of the new tick, after the motion law), except that a
+   --  contact puts the craft back onto the surface it touched.
+
+   -- INV: Contact_Is_An_Event
+   --  When the enclosing sphere of a craft would end below the sea surface
+   --  (Ufo_Kern.Sea at the new tick), it is put onto the surface, a downward
+   --  speed turns into half of it upwards, its vertical acceleration becomes 0
+   --  and it loses one hull point per m/s of downward speed; at the sector top
+   --  it is put below the top and stops rising, without damage. Each contact
+   --  gives exactly one event (Surface_Contact with the damage, or
+   --  Top_Contact); no contact, no event.
+
+   -- INV: Destroyed_Is_Final
+   --  A craft whose hull reaches 0 is Destroyed: it stops (velocity, wanted
+   --  velocity, acceleration and rates 0), keeps its place and attitude, a
+   --  running flight test or Auto ends in Manual (a flight test marks its
+   --  export ready), one Craft_Destroyed event is given, and from then on
+   --  every command for it except Noop and Set_Slot_Controller is refused
+   --  with Craft_Destroyed and nothing about it changes.
 
    -- INV: Command_Order
    --  The result does not depend on how commands of different slots are
