@@ -47,3 +47,7 @@ Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and 
 | Flight record (planned) | The exported file of a flight test: header with seeds and channels, integer samples, CRC-32. | docs/FORMAT-flight-record.md |
 | Hull shape (planned) | The form of the hull as data: sphere, capsule, cube in sphere, flat square or a Platonic solid. | Kern shapes |
 | Sector top (planned) | The upper boundary of the flying area; a contact rule like the sea, not a clamp. | Kern sim |
+| Surface disturbance (planned) | The whitewater patch a hovering craft's field makes on the sea: centre, radius and intensity as data; drawn in M5. | Kern sea |
+| Low observability (planned) | A per-craft flag that later sensors read; it never changes motion. | Kern craft |
+| Detection range (planned) | A per-craft distance for future AI and multiplayer sensors; 0 means not set. | Kern craft |
+| Formation (planned) | Followers kept at fixed offsets in a leader's frame; the diamond option puts four craft at equal distances. | Kern manoeuvres, Formation_Diamond |
