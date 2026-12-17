@@ -14,6 +14,11 @@ build() { # build <main source> <output name>
 }
 build tests/run_tests.adb run_tests
 echo "build ok: tests (0 warnings)"
+build tests/verdict_probe.adb verdict_probe
+if ./obj/native/verdict_probe > obj/native/probe.log 2>&1; then
+  cat obj/native/probe.log; echo "verdict probe: the runner exits 0 although a test failed" >&2; exit 1
+fi
+echo "verdict ok: a failing test gives a non-zero exit"
 build app/main.adb main
 echo "build ok: terminal app (0 warnings)"
 ./obj/native/run_tests > obj/native/tests.log 2>&1 || { cat obj/native/tests.log; echo "tests FAILED" >&2; exit 1; }
