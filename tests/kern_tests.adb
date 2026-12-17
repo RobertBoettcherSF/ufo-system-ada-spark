@@ -11,6 +11,7 @@ with Ufo_Kern.Sea;
 with Ufo_Kern.Motion;
 with Ufo_Kern.Crew;
 with Ufo_Kern.Shapes;
+with Ufo_Kern.Guidance;
 with Ufo_Base.Crc32;
 with Ufo_Kern; use Ufo_Kern;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
@@ -549,7 +550,9 @@ procedure Kern_Tests is
       Check (Refuses (W, Cmd (1, Toggle_Auto), No_Destination), "Auto without destination");
       Step (W, [Cmd (2, Set_Slot_Controller, 0)], E);
       Check (Refuses (W, Cmd (1, Set_Slot_Controller, 0), Last_Occupied_Slot), "the last pilot cannot leave");
-      Step (W, [Cmd (1, Set_Destination, 0, 0, 0, 0), Cmd (1, Toggle_Auto)], E);
+      Check (Refuses (W, Cmd (1, Set_Destination, 0, 0, 5, 1), Out_Of_Range), "a sea destination lies at height 0");
+      Check (Refuses (W, Cmd (1, Set_Destination, 0, 0, 9_999_999, 0), Out_Of_Range), "an air destination is at least 10 m up");
+      Step (W, [Cmd (1, Set_Destination, 0, 0, 500_000_000, 0), Cmd (1, Toggle_Auto)], E);
       Check (Refuses (W, Cmd (1, Set_Translation, 1, 0, 0), Computer_Has_Control), "no stick input in Auto");
       Check (Refuses (W, Cmd (1, Set_Rotation, 1, 0, 0), Computer_Has_Control), "no turning in Auto");
       Check (Refuses (W, Cmd (1, Hold_Station), Computer_Has_Control), "no hold in Auto");
@@ -971,6 +974,175 @@ procedure Kern_Tests is
       Check (Refuses (W, Cmd (1, Set_Hull_Shape, 9), Out_Of_Range), "unknown shape");
    end Test_Inv_Shape_Data_Consistent;
 
+   function Distance (C : Craft) return I64 is
+     (Ufo_Base.Ints.Hypot3 (C.Destination.X - C.Position.X, C.Destination.Y - C.Position.Y,
+                            C.Destination.Z - C.Position.Z));
+
+   procedure Test_Inv_Auto_Arrives is
+      use Ufo_Kern.Guidance;
+      Winds  : constant array (1 .. 3) of Speed_Vec := [(0, 0, 0), (Default_Wind_X, 0, 0), (Speed'Last, -9, 77)];
+      type Goal is record
+         X, Y, Z : I64;
+      end record;
+      Goals  : constant array (1 .. 3) of Goal :=
+        [(2_000_000_000, -700_000_000, 800_000_000), (5_000_000, 0, 500_000_000), (-30_000_000, 1, 60_000_000)];
+      Ok, Kept, Same : Boolean := True;
+      E      : Event_List;
+   begin
+      Start ("Inv_Auto_Arrives");
+      for P in Performance loop
+         for Gl of Goals loop
+            declare
+               First : Craft;
+            begin
+               for Wi in Winds'Range loop
+                  declare
+                     W        : World := New_World (81, [1 => Human, others => Empty]);
+                     Captured : Boolean := False;
+                     Ticks    : Natural := 0;
+                  begin
+                     W.Wind := Winds (Wi);
+                     W.Slots (1).Ship.Profile := P;
+                     Step (W, [Cmd (1, Set_Destination, Gl.X, Gl.Y, Gl.Z, 0), Cmd (1, Toggle_Auto)], E);
+                     while Ticks < 20_000
+                       and then not (W.Slots (1).Ship.Phase = Arrived and then W.Slots (1).Ship.Velocity = Zero_Speed
+                                     and then W.Slots (1).Ship.Accel_State = (0, 0, 0))
+                     loop
+                        Steps (W, 1);
+                        Ticks := Ticks + 1;
+                        Captured := Captured or else W.Slots (1).Ship.Phase = Arrived;
+                        if Captured then
+                           Kept := Kept and then Distance (W.Slots (1).Ship) <= Arrive_Tol;
+                        end if;
+                     end loop;
+                     Ok := Ok and then W.Slots (1).Ship.Phase = Arrived and then W.Slots (1).Ship.Velocity = Zero_Speed
+                       and then Distance (W.Slots (1).Ship) <= Arrive_Tol;
+                     if Wi = 1 then
+                        First := W.Slots (1).Ship;
+                     else
+                        Same := Same and then W.Slots (1).Ship = First;
+                     end if;
+                  end;
+               end loop;
+            end;
+         end loop;
+      end loop;
+      Check (Ok, "both profiles, far and near goals: the craft rests within 1 m of the goal, phase Arrived");
+      Check (Kept, "after capture the distance never grows past 1 m");
+      Check (Same, "calm, headwind and storm give the same arrival");
+   end Test_Inv_Auto_Arrives;
+
+   --  Flies W (slot 1 in Auto towards a sea destination) until Landed or
+   --  the tick limit; Order tells whether the phases came in order.
+   procedure Land (W : in out World; Order, Soft, Dry : out Boolean) is
+      use Ufo_Kern.Guidance;
+      E     : Event_List;
+      Stage : Integer := 0;   --  0 air, 1 Landing, 2 Landed
+      Ticks : Natural := 0;
+   begin
+      Order := True;
+      Soft := False;
+      Dry := True;
+      while Stage < 2 and then Ticks < 30_000 loop
+         declare
+            Before : constant Craft := W.Slots (1).Ship;
+            Sea_V  : constant I64 :=
+              Hover_Height (W.Seed, Before, W.Tick + 1) - Hover_Height (W.Seed, Before, W.Tick);
+         begin
+            Step (W, No_Commands, E);
+            Ticks := Ticks + 1;
+            Dry := Dry and then E.Count = 0;
+            case W.Slots (1).Ship.Phase is
+               when Cruise | Approach =>
+                  Order := Order and then Stage = 0;
+               when Landing =>
+                  --  Stage is 0 or 1 here (loop condition): Landing never follows Landed.
+                  Stage := 1;
+               when Landed =>
+                  Order := Order and then Stage = 1;
+                  Soft := abs (Before.Velocity.Z - Sea_V) <= Touch_Speed;
+                  Stage := 2;
+               when Idle | Arrived =>
+                  Order := False;
+            end case;
+         end;
+      end loop;
+      Order := Order and then Stage = 2;
+   end Land;
+
+   procedure Test_Inv_Auto_Landing_Soft is
+      Order, Soft, Dry : Boolean;
+      E : Event_List;
+   begin
+      Start ("Inv_Auto_Landing_Soft");
+      for P in Performance loop
+         declare
+            W : World := New_World (83, [1 => Human, others => Empty]);
+         begin
+            W.Slots (1).Ship.Profile := P;
+            Step (W, [Cmd (1, Set_Destination, 300_000_000, 200_000_000, 0, 1), Cmd (1, Toggle_Auto)], E);
+            Land (W, Order, Soft, Dry);
+            Check (Order, "phases Cruise or Approach, then Landing, then Landed, none skipped or repeated");
+            Check (Soft, "at the switch to Landed the vertical speed relative to the sea is at most 0.5 m/s");
+            Check (Dry, "no contact on the way down");
+         end;
+      end loop;
+   end Test_Inv_Auto_Landing_Soft;
+
+   procedure Test_Inv_Landed_Hovers is
+      use Ufo_Kern.Guidance;
+      W  : World := New_World (85, [1 => Human, others => Empty]);
+      Order, Soft, Dry : Boolean;
+      Ok : Boolean := True;
+      Moves : Boolean := False;
+      Z0 : I64;
+      E  : Event_List;
+   begin
+      Start ("Inv_Landed_Hovers");
+      Step (W, [Cmd (1, Set_Destination, -50_000_000, 0, 0, 1), Cmd (1, Toggle_Auto)], E);
+      Land (W, Order, Soft, Dry);
+      Z0 := W.Slots (1).Ship.Position.Z;
+      for T in 1 .. 600 loop
+         Step (W, No_Commands, E);
+         declare
+            C : Craft renames W.Slots (1).Ship;
+         begin
+            Ok := Ok and then C.Phase = Landed and then E.Count = 0
+              and then C.Position.Z = Hover_Height (W.Seed, C, W.Tick)
+              and then C.Velocity.X = 0 and then C.Velocity.Y = 0;
+            Moves := Moves or else C.Position.Z /= Z0;
+         end;
+      end loop;
+      Check (Order and then Ok, "Landed keeps exactly the hover height over the local sea, no horizontal speed");
+      Check (Moves, "it rides the waves");
+      Step (W, [Cmd (1, Toggle_Auto)], E);
+      Check (W.Slots (1).Ship.Mode = Manual and then W.Slots (1).Ship.Phase = Idle, "Toggle_Auto leaves Landed");
+   end Test_Inv_Landed_Hovers;
+
+   procedure Test_Inv_Disturbance_Is_Pure is
+      use Ufo_Kern.Guidance;
+      Ok    : Boolean := True;
+      Grows : Boolean := True;
+   begin
+      Start ("Inv_Disturbance_Is_Pure");
+      for H in I64 range -2 .. 25 loop
+         for T in Tick_Count range 0 .. 50 loop
+            declare
+               D : constant Disturbance := Disturbance_Of (7, H * 1_000_000, T * 13);
+            begin
+               Ok := Ok and then D = Disturbance_Of (7, H * 1_000_000, T * 13)
+                 and then (if H >= 20 then D = (0, 0) else D.Radius > 0 and then D.Intensity > 0);
+               if H in 1 .. 19 then
+                  Grows := Grows and then Disturbance_Of (7, (H - 1) * 1_000_000, T * 13).Radius > D.Radius;
+               end if;
+            end;
+         end loop;
+      end loop;
+      Check (Ok, "same seed, height and tick give the same patch; none from 20 m up, some below");
+      Check (Grows, "the patch grows as the craft comes lower");
+      Check (Disturbance_Of (7, 0, 5) /= Disturbance_Of (7, 0, 400), "the patch flickers with the ticks");
+   end Test_Inv_Disturbance_Is_Pure;
+
    procedure Test_Performance_Profiles is
       W : World := New_World (41, [1 => Human, others => Empty]);
       E : Event_List;
@@ -1043,12 +1215,12 @@ procedure Kern_Tests is
    begin
       Start ("Inv_Mode_Toggle_Returns_Manual");
       Run (W, [(0, Cmd (1, Set_Translation, 100, 0, 0)),
-               (1, Cmd (1, Set_Destination, 7, 8, 9, 1)),
+               (1, Cmd (1, Set_Destination, 7, 8, 0, 1)),
                (2, Cmd (1, Toggle_Auto))], 3);
-      Check (W.Slots (1).Ship.Mode = Auto and then W.Slots (1).Ship.Phase = Cruise, "Auto takes over");
-      Check (W.Slots (1).Ship.Dest_Kind = On_Surface and then W.Slots (1).Ship.Destination = (7, 8, 9),
+      Check (W.Slots (1).Ship.Mode = Auto and then W.Slots (1).Ship.Phase in Cruise | Approach, "Auto takes over");
+      Check (W.Slots (1).Ship.Dest_Kind = On_Surface and then W.Slots (1).Ship.Destination = (7, 8, 0),
              "a surface destination is kept for the landing");
-      Check (W.Slots (1).Ship.Demand = Zero_Speed, "taking over starts from holding station");
+      Check (W.Slots (1).Ship.Demand /= Zero_Speed, "Auto steers towards the destination");
       Run (W, [(3, Cmd (1, Toggle_Auto))], 4);
       Check (W.Slots (1).Ship.Mode = Manual and then W.Slots (1).Ship.Phase = Idle, "Auto toggles back to Manual");
       Run (W, [(4, Cmd (1, Toggle_Flight_Test))], 5);
@@ -1115,5 +1287,9 @@ begin
    Test_Inv_Felt_Rotation_Terms;
    Test_Inv_Crew_Load_Never_Steers;
    Test_Inv_Shape_Data_Consistent;
+   Test_Inv_Auto_Arrives;
+   Test_Inv_Auto_Landing_Soft;
+   Test_Inv_Landed_Hovers;
+   Test_Inv_Disturbance_Is_Pure;
    Finish;
 end Kern_Tests;
