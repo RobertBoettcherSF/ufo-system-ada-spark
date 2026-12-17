@@ -1,6 +1,6 @@
 package Ufo_System with SPARK_Mode is
 
-   -- Data types based on observations from F/A-18 pilots
+   -- Data types for a craft described by publicly reported flight observations
    -- Using SI units where possible for scientific accuracy
    
    -- Speed types
@@ -76,7 +76,7 @@ package Ufo_System with SPARK_Mode is
       Target_Speed    : Meters_Per_Second;  -- Target speed for current mode
    end record;
 
-   -- Procedure to engage the "Gimbal" rotation observed by pilots.
+   -- Procedure to engage rotation about the craft's own axis (the reported spin without a path change).
    -- Contract: Only modifies state and enforces that rotation is engaged afterward.
    procedure Engage_Rotation (State : in out UAP_State)
      with Depends => (State => State),
