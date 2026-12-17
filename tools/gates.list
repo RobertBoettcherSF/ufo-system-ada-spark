@@ -1,0 +1,6 @@
+# Gates for tools/gates.sh (name<TAB>command, run from the repo root). Paths are the ones on the studio box;
+# on another computer change GNATMAKE (and LD_LIBRARY_PATH for the GNAT 14 compiler if it needs one).
+# Run detached: setsid nohup sh tools/gates.sh >/dev/null 2>&1 &   Logs: ~/.local/state/gates/ufo-system-ada-spark/<short HEAD>/
+gnat12	GNATMAKE=/workspace/gnat123/bin/gnatmake ./run-tests.sh
+gnat14	LD_LIBRARY_PATH=/workspace/gnat14root/usr/lib/x86_64-linux-gnu:/workspace/gnat14root/usr/lib/gcc/x86_64-linux-gnu/14 GNATMAKE=/workspace/gnat14root/usr/bin/gnatmake-14 ./run-tests.sh
+docs	sh tools/check_docs.sh
