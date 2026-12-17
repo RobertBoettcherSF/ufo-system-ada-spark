@@ -6,6 +6,8 @@ with Ufo_Base.Ints;
 with Ufo_Base.Hash;
 with Ufo_Base.Rng;
 with Ufo_Base.Codec;
+with Ufo_Base.Trig;
+with Ufo_Base.Crc32;
 with Ufo_Kern; use Ufo_Kern;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Worlds; use Ufo_Kern.Worlds;
@@ -60,6 +62,58 @@ procedure Kern_Tests is
       Ufo_Base.Rng.Next (S, V);
       Check (V = 16#06C4_5D18_8009_454F#, "third value for state 0");
    end Test_Base_Rng;
+
+   procedure Test_Base_Trig is
+      use Ufo_Base.Trig;
+      type Pair is record
+         A, S : I64;
+      end record;
+      --  Reference values computed independently (double precision sine,
+      --  rounded to Q30).
+      Table : constant array (1 .. 13) of Pair :=
+        [(0, 0), (1, 102_944), (4_096, 410_903_207), (8_192, 759_250_125),
+         (12_345, 994_238_777), (16_384, 1_073_741_824), (20_000, 1_009_860_704),
+         (32_768, 0), (40_000, -686_254_647), (49_152, -1_073_741_824),
+         (65_535, -102_944), (-1, -102_944), (73_728, 759_250_125)];
+      Ok : Boolean := True;
+   begin
+      Start ("Base_Trig");
+      for P of Table loop
+         Ok := Ok and then abs (Sin (P.A) - P.S) <= 16;
+      end loop;
+      Check (Ok, "sine within 16 Q30 units of the reference values");
+      Check (abs (Cos (0) - Q30) <= 16 and then abs Cos (16_384) <= 16, "cosine is the shifted sine");
+      Ok := True;
+      for A in I64 range 0 .. 4_095 loop
+         Ok := Ok and then Sin (A * 16) = -Sin ((-A) * 16) and then Sin (A * 16) = Sin (A * 16 + Turn);
+      end loop;
+      Check (Ok, "sine is odd and repeats every turn");
+   end Test_Base_Trig;
+
+   procedure Test_Base_Crc32 is
+      use Ufo_Base.Crc32;
+      Check_Text : constant String := "123456789";
+      Data       : Byte_Array (1 .. Check_Text'Length);
+      Empty      : constant Byte_Array (1 .. 0) := [others => 0];
+   begin
+      Start ("Base_Crc32");
+      for I in Check_Text'Range loop
+         Data (I) := Character'Pos (Check_Text (I));
+      end loop;
+      --  The standard check value of this CRC for the text 123456789.
+      Check (Of_Bytes (Data) = 16#CBF4_3926#, "check value of 123456789");
+      Check (Of_Bytes (Empty) = 0, "no bytes give 0");
+   end Test_Base_Crc32;
+
+   procedure Test_Base_Hypot is
+      use Ufo_Base.Ints;
+   begin
+      Start ("Base_Hypot");
+      Check (Hypot3 (3, 4, 0) = 5 and then Hypot3 (-2, 3, -6) = 7, "small exact cases");
+      Check (Hypot3 (0, 0, 0) = 0, "zero vector");
+      Check (abs (Hypot3 (2**52, 0, 0) - 2**52) <= 2**23, "large vector within the scaling error");
+      Check (abs (Hypot3 (3 * 2**40, 4 * 2**40, 0) - 5 * 2**40) <= 2**12, "large 3-4-5 vector");
+   end Test_Base_Hypot;
 
    procedure Test_Base_Codec is
       use Ufo_Base.Codec;
@@ -476,6 +530,9 @@ begin
    Test_Base_Hash;
    Test_Base_Rng;
    Test_Base_Codec;
+   Test_Base_Trig;
+   Test_Base_Crc32;
+   Test_Base_Hypot;
    Test_Inv_Roundtrip_Identity;
    Test_Inv_Format_Version_Checked;
    Test_Inv_Bounds_Hold;
