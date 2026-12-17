@@ -32,7 +32,8 @@ package Ufo_Kern.Sim with SPARK_Mode, Pure is
 
    -- INV: Tick_Is_Exact
    --  Every Step advances the tick by exactly 1 (1/64 s) and moves every
-   --  occupied craft by exactly its velocity in micrometres per tick.
+   --  occupied craft by exactly its velocity in micrometres per tick (the
+   --  velocity of the new tick, after the motion law).
 
    -- INV: Command_Order
    --  The result does not depend on how commands of different slots are

@@ -13,7 +13,7 @@ package body Ufo_Kern.Crafts with SPARK_Mode is
       Rate_Target       => Zero_Rate,
       Rate_Accel        => (0, 0, 0),
       Hull              => 100,
-      Profile           => Standard,
+      Profile           => Standard_Profile,
       Mode              => Manual,
       Has_Destination   => False,
       Destination       => (0, 0, 0),

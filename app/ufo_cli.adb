@@ -5,6 +5,7 @@
 --    new <seed> <six letters H, A or E>   new world, slot kinds 1 to 6
 --    cmd <tick> <slot> <kind> [p1 [p2 [p3 [p4]]]]
 --        kind: noop translate rotate hold controller destination auto flighttest
+--              performance
 --    run <tick>        step until the world reaches this tick
 --    hash              print "tick <t> hash <16 hex digits> refused <n>"
 --    save <file>       write the world in the save format
@@ -83,6 +84,8 @@ procedure Ufo_Cli is
          return Toggle_Auto;
       elsif S = "flighttest" then
          return Toggle_Flight_Test;
+      elsif S = "performance" then
+         return Set_Performance;
       end if;
       Fail ("unknown command kind: " & S);
       return Noop;

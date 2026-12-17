@@ -8,12 +8,13 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
    type Command_Kind is
      (Noop,
       Set_Translation,      --  P1..P3: wanted velocity in the craft frame, um per tick
-      Set_Rotation,         --  P1..P3: turn rates in the craft frame, Q30 rad per tick
-      Hold_Station,         --  stop moving and turning
+      Set_Rotation,         --  P1..P3: wanted turn rates in the craft frame, Q30 rad per tick
+      Hold_Station,         --  stop moving and turning (wanted velocity and rates 0)
       Set_Slot_Controller,  --  P1: 0 Empty, 1 Human, 2 AI (lobby, host only)
       Set_Destination,      --  P1..P3: world position; P4: 0 in the air, 1 on the surface
       Toggle_Auto,          --  Manual <-> Auto (needs a destination)
-      Toggle_Flight_Test);  --  Manual <-> Flight_Test; stopping marks the export ready
+      Toggle_Flight_Test,   --  Manual <-> Flight_Test; stopping marks the export ready
+      Set_Performance);     --  P1: 0 Standard, 1 Test (Manual and at rest only)
 
    type Command is record
       Slot           : I64;   --  raw slot number from outside; checked by Validate
@@ -32,12 +33,16 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
       Computer_Has_Control,  --  manual command while Auto or Flight_Test flies
       No_Destination,        --  Auto needs a destination
       Mode_Busy,             --  the other automatic mode is running
-      Last_Occupied_Slot);   --  the last occupied slot cannot be emptied
+      Last_Occupied_Slot,    --  the last occupied slot cannot be emptied
+      Not_At_Rest);          --  the profile changes only while the craft rests
 
    Max_Commands : constant := 64;   --  per tick
    type Command_List is array (Positive range <>) of Command;
 
    function Validate (W : World; C : Command; Source : Source_Kind) return Refusal;
+   --  Set_Translation: each value at most Demand_Limit and the length of
+   --  (P1, P2, P3) at most Max_Speed of the profile; Set_Rotation: each value
+   --  at most Turn_Max of the profile (Ufo_Kern.Motion.Limits_Of).
 
    -- INV: Slot_Switch_Keeps_Craft
    --  Switching a slot between Human and AI keeps its craft exactly; only a

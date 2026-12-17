@@ -16,7 +16,7 @@ carries it too; the plain-Ada build checks those at run time (`-gnata`).
 | Attitude_Unit_Length | Ufo_Kern.Attitude | Integrating any rates keeps the quaternion within 2**34 of unit length (|q|**2 = 2**60) for any number of ticks; tested over one million ticks. | Test_Inv_Attitude_Unit_Length |
 | Slot_Switch_Keeps_Craft | Ufo_Kern.Commands | Human to AI and back keeps the craft exactly; only joining or leaving (from or to Empty) gives a fresh craft. | Test_Inv_Slot_Switch_Keeps_Craft |
 | Mode_Toggle_Returns_Manual | Ufo_Kern.Commands | Toggle_Auto and Toggle_Flight_Test switch into their mode and back to Manual; the craft then holds station; stopping a flight test marks its export ready. | Test_Inv_Mode_Toggle_Returns_Manual |
-| Tick_Is_Exact | Ufo_Kern.Sim | Each Step adds exactly one tick (1/64 s) and moves each occupied craft by exactly its velocity. | Test_Inv_Tick_Is_Exact |
+| Tick_Is_Exact | Ufo_Kern.Sim | Each Step adds exactly one tick (1/64 s) and moves each occupied craft by exactly its velocity (the velocity of the new tick, after the motion law). | Test_Inv_Tick_Is_Exact |
 | Command_Order | Ufo_Kern.Sim | Interleaving commands of different slots does not change the result; inside one slot the list order counts. | Test_Inv_Command_Order |
 | Interlock_Refuses_Cleanly | Ufo_Kern.Sim | A refused command changes nothing; it only gives an event with its reason. | Test_Inv_Interlock_Refuses_Cleanly |
 | Rotation_Leaves_Trajectory | Ufo_Kern.Sim | Turning the craft does not change its velocity or path; a translation is turned into the world frame once, when it is given. | Test_Inv_Rotation_Leaves_Trajectory |
@@ -24,3 +24,8 @@ carries it too; the plain-Ada build checks those at run time (`-gnata`).
 | Replay_Same_Hash | Ufo_Kern.Sim | Save and load in the middle of a run, then going on, gives the same hash as running straight through. | Test_Inv_Replay_Same_Hash |
 | Sea_Height_Pure | Ufo_Kern.Sea | The sea height depends only on seed, place and tick; the same arguments give the same height, nothing is stored. | Test_Inv_Sea_Height_Pure |
 | Sea_Height_Bounded | Ufo_Kern.Sea | The sea height stays inside -Sea_Bound .. Sea_Bound (1.1 m) for every seed, place and tick. | Test_Inv_Sea_Height_Bounded |
+| No_Aero_Force | Ufo_Kern.Motion | The motion law never reads the wind: worlds that differ only in wind give the same craft states at every tick. | Test_Inv_No_Aero_Force |
+| Hold_Against_Wind | Ufo_Kern.Motion | Hold_Station in the 120-knot headwind brings the craft to rest and then keeps its position exactly. | Test_Inv_Hold_Against_Wind |
+| Velocity_Continuity | Ufo_Kern.Motion | Per tick and axis the velocity changes by at most Accel_Max and the acceleration by at most Jerk of the profile; Hull_Accel is the velocity change of the tick. | Test_Inv_Velocity_Continuity |
+| Arrives_Exactly | Ufo_Kern.Motion | On one axis the law reaches the wanted velocity exactly with acceleration 0, never passes it, within abs (Wanted - V) / Accel_Max + 2 * Accel_Max / Jerk + 3 ticks. | Test_Inv_Arrives_Exactly |
+| Rate_Continuity | Ufo_Kern.Motion | Per tick each turn rate changes by at most Turn_Accel and reaches its target exactly; turning alone does not move the craft. | Test_Inv_Rate_Continuity |

@@ -1,6 +1,8 @@
 with Ufo_Base.Rng;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Attitude;
+with Ufo_Kern.Motion;
+with Ufo_Base.Ints;
 
 package body Ufo_Kern.Commands with SPARK_Mode is
 
@@ -14,6 +16,7 @@ package body Ufo_Kern.Commands with SPARK_Mode is
       declare
          L : Slot renames W.Slots (Slot_Index (C.Slot));
          M : constant Flight_Mode := L.Ship.Mode;
+         P : constant Ufo_Kern.Motion.Limits := Ufo_Kern.Motion.Limits_Of (L.Ship.Profile);
       begin
          if C.Kind = Set_Slot_Controller then
             if Source /= From_Human then
@@ -38,6 +41,7 @@ package body Ufo_Kern.Commands with SPARK_Mode is
                   return Computer_Has_Control;
                elsif abs C.P1 > Demand_Limit or else abs C.P2 > Demand_Limit
                  or else abs C.P3 > Demand_Limit
+                 or else Ufo_Base.Ints.Hypot3 (C.P1, C.P2, C.P3) > P.Max_Speed
                then
                   return Out_Of_Range;
                end if;
@@ -45,8 +49,8 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             when Set_Rotation =>
                if M /= Manual then
                   return Computer_Has_Control;
-               elsif abs C.P1 > Rate_Limit or else abs C.P2 > Rate_Limit
-                 or else abs C.P3 > Rate_Limit
+               elsif abs C.P1 > P.Turn_Max or else abs C.P2 > P.Turn_Max
+                 or else abs C.P3 > P.Turn_Max
                then
                   return Out_Of_Range;
                end if;
@@ -71,6 +75,18 @@ package body Ufo_Kern.Commands with SPARK_Mode is
                return None;
             when Toggle_Flight_Test =>
                return (if M = Auto then Mode_Busy else None);
+            when Set_Performance =>
+               if M /= Manual then
+                  return Computer_Has_Control;
+               elsif C.P1 not in 0 .. 1 then
+                  return Out_Of_Range;
+               elsif L.Ship.Velocity /= Zero_Speed or else L.Ship.Demand /= Zero_Speed
+                 or else L.Ship.Accel_State /= (0, 0, 0)
+                 or else L.Ship.Rates /= Zero_Rate or else L.Ship.Rate_Target /= Zero_Rate
+               then
+                  return Not_At_Rest;
+               end if;
+               return None;
          end case;
       end;
    end Validate;
@@ -84,7 +100,7 @@ package body Ufo_Kern.Commands with SPARK_Mode is
       procedure Hold is
       begin
          L.Ship.Demand := Zero_Speed;
-         L.Ship.Rates := Zero_Rate;
+         L.Ship.Rate_Target := Zero_Rate;
       end Hold;
    begin
       case C.Kind is
@@ -93,7 +109,7 @@ package body Ufo_Kern.Commands with SPARK_Mode is
          when Set_Translation =>
             L.Ship.Demand := Ufo_Kern.Attitude.To_World (L.Ship.Attitude, (C.P1, C.P2, C.P3));
          when Set_Rotation =>
-            L.Ship.Rates := (C.P1, C.P2, C.P3);
+            L.Ship.Rate_Target := (C.P1, C.P2, C.P3);
          when Hold_Station =>
             Hold;
          when Set_Slot_Controller =>
@@ -131,6 +147,8 @@ package body Ufo_Kern.Commands with SPARK_Mode is
                L.Ship.Mode := Manual;
                L.Ship.Export_Ready := True;
             end if;
+         when Set_Performance =>
+            L.Ship.Profile := Performance'Val (C.P1);
       end case;
    end Apply;
 

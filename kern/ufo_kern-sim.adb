@@ -1,5 +1,5 @@
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
-with Ufo_Kern.Attitude;
+with Ufo_Kern.Motion;
 with Ufo_Kern.Pilots;
 
 package body Ufo_Kern.Sim with SPARK_Mode is
@@ -19,9 +19,8 @@ package body Ufo_Kern.Sim with SPARK_Mode is
             Ship.Test_Samples := Ship.Test_Samples + 1;
          end if;
       end if;
-      Ufo_Kern.Attitude.Integrate (Ship.Attitude, Ship.Rates);
-      --  M2: the velocity follows the demand at once (M3 adds the smooth law).
-      Ship.Velocity := Ship.Demand;
+      Ufo_Kern.Motion.Rotate (Ship);
+      Ufo_Kern.Motion.Translate (Ship);
       Ship.Position := (Wrap (Ship.Position.X + Ship.Velocity.X),
                         Wrap (Ship.Position.Y + Ship.Velocity.Y),
                         Wrap (Ship.Position.Z + Ship.Velocity.Z));

@@ -9,7 +9,7 @@ package body Ufo_Kern.Pilots with SPARK_Mode is
       case W.Slots (S).Profile is
          when Idle =>
             Has_Command := Ship.Mode = Manual
-              and then (Ship.Demand /= Zero_Speed or else Ship.Rates /= Zero_Rate);
+              and then (Ship.Demand /= Zero_Speed or else Ship.Rate_Target /= Zero_Rate);
             if Has_Command then
                C.Kind := Hold_Station;
             end if;

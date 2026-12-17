@@ -3,6 +3,7 @@ with Ufo_Base.Hash;
 with Ufo_Base.Ints;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Attitude;
+with Ufo_Kern.Motion;
 
 package body Ufo_Kern.Save with SPARK_Mode => Off is
    --  Body outside SPARK for now (nested procedures with side effects);
@@ -257,6 +258,14 @@ package body Ufo_Kern.Save with SPARK_Mode => Off is
                C.Hull := V;
                Take (0, Performance'Pos (Performance'Last));
                C.Profile := Performance'Val (V);
+               if Status = Ok
+                 and then (abs C.Accel_State.X > Ufo_Kern.Motion.Limits_Of (C.Profile).Accel_Max
+                           or else abs C.Accel_State.Y > Ufo_Kern.Motion.Limits_Of (C.Profile).Accel_Max
+                           or else abs C.Accel_State.Z > Ufo_Kern.Motion.Limits_Of (C.Profile).Accel_Max)
+               then
+                  Status := Bad_Value;
+                  Bad_Index := Index (S, F_Accel);
+               end if;
                Take (0, Flight_Mode'Pos (Flight_Mode'Last));
                C.Mode := Flight_Mode'Val (V);
                Take_Bool (C.Has_Destination);

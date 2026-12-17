@@ -15,7 +15,7 @@ package Ufo_Kern.Crafts with SPARK_Mode, Pure is
    --  Arrived: an air destination is reached and held. Landed: the craft
    --  hovers at the hover clearance above the sea.
 
-   type Performance is (Standard, Test);
+   type Performance is (Standard_Profile, Test_Profile);
    --  Vehicle limits (Ufo_Kern.Motion): Standard is the default; Test is the
    --  optional witness-scale profile.
 
