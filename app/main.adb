@@ -305,18 +305,17 @@ procedure Main is
                   Wind_Speed : Integer;
                begin
                   Wind_Speed := Integer'Value(Token(Cmd, 2));
-                  if Wind_Speed >= 0 and Wind_Speed <= 5000 then
-                     begin
-                        Ufo_System.Compensate_Wind(State, Ufo_System.Knots(Wind_Speed));
-                        IO.Put_Line("Wind compensated to " & Ufo_System.Knots'Image(Ufo_System.Knots(Wind_Speed)));
-                     exception
-                        when others =>
-                           IO.Put_Line("ERROR: Cannot compensate wind - hull integrity too low!");
-                           IO.Put_Line("  Current hull integrity: " & Integer'Image(State.Hull_Integrity) & "%");
-                           IO.Put_Line("  Minimum required: 50%");
-                     end;
-                  else
+                  if Wind_Speed < 0 or Wind_Speed > 5000 then
                      IO.Put_Line("ERROR: Wind speed must be 0-5000 knots");
+                  elsif State.Hull_Integrity <= 50 then
+                     IO.Put_Line("ERROR: Cannot compensate wind - hull integrity too low!");
+                     IO.Put_Line("  Current hull integrity: " & Integer'Image(State.Hull_Integrity) & "%");
+                     IO.Put_Line("  Minimum required: more than 50%");
+                  elsif State.Environment.Atmospheric_Pressure <= 0.0 and Wind_Speed /= 0 then
+                     IO.Put_Line("ERROR: Cannot compensate wind - no atmosphere, so there is no wind");
+                  else
+                     Ufo_System.Compensate_Wind(State, Ufo_System.Knots(Wind_Speed));
+                     IO.Put_Line("Wind compensated to" & Ufo_System.Knots'Image(Ufo_System.Knots(Wind_Speed)));
                   end if;
                exception
                   when others =>
