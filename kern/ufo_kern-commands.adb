@@ -4,11 +4,53 @@ with Ufo_Kern.Attitude;
 with Ufo_Kern.Motion;
 with Ufo_Kern.Shapes;
 with Ufo_Kern.Guidance;
+with Ufo_Kern.Manoeuvres;
 with Ufo_Base.Ints;
 
 package body Ufo_Kern.Commands with SPARK_Mode is
 
    function In_Coord (V : I64) return Boolean is (V in Coord'First .. Coord'Last);
+
+   function Is_Host_Command (K : Command_Kind) return Boolean is
+     (K in Set_Slot_Controller | Set_Formation | Set_AI_Profile | Set_Low_Observability | Set_Sensor_Effect);
+
+   function Formation_Refusal (W : World; S : Slot_Index; C : Command) return Refusal is
+   begin
+      if C.P1 = 0 then
+         return (if C.P2 = 0 and then C.P3 = 0 and then C.P4 = 0 then None else Out_Of_Range);
+      elsif C.P1 not in 1 .. Max_Slots or else C.P2 not in 1 .. 4 or else C.P3 not in 0 .. 1
+        or else C.P4 not in 1_000_000 .. Spacing_Range'Last
+      then
+         return Out_Of_Range;
+      end if;
+      declare
+         Ld    : constant Slot_Index := Slot_Index (C.P1);
+         Place : constant Corner := Corner'Val (C.P2);
+         At_L  : constant Leader_Place := Leader_Place'Val (C.P3);
+      begin
+         if Ld = S or else W.Slots (Ld).Kind = Empty or else W.Slots (Ld).Ship.Leader /= 0
+           or else (At_L = At_Front and then Place = Front)
+         then
+            return Bad_Formation;
+         end if;
+         for K in Slot_Index loop
+            if K /= S and then W.Slots (K).Kind /= Empty then
+               declare
+                  F : Craft renames W.Slots (K).Ship;
+               begin
+                  if F.Leader = I64 (S) then
+                     return Bad_Formation;   --  the follower already leads others
+                  elsif F.Leader = C.P1
+                    and then (F.Place = Place or else F.Leader_At /= At_L or else F.Spacing /= C.P4)
+                  then
+                     return Bad_Formation;
+                  end if;
+               end;
+            end if;
+         end loop;
+      end;
+      return None;
+   end Formation_Refusal;
 
    function Validate (W : World; C : Command; Source : Source_Kind) return Refusal is
    begin
@@ -30,9 +72,11 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             end if;
             return None;
          end if;
-         if L.Kind = Empty then
+         if Is_Host_Command (C.Kind) and then Source /= From_Human then
+            return Wrong_Controller;
+         elsif L.Kind = Empty then
             return Empty_Slot;
-         elsif (Source = From_Human) /= (L.Kind = Human) then
+         elsif not Is_Host_Command (C.Kind) and then (Source = From_Human) /= (L.Kind = Human) then
             return Wrong_Controller;
          elsif Is_Destroyed (L.Ship) and then C.Kind /= Noop then
             return Craft_Destroyed;
@@ -75,12 +119,22 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             when Toggle_Auto =>
                if M = Flight_Test then
                   return Mode_Busy;
-               elsif M = Manual and then not L.Ship.Has_Destination then
+               elsif M = Manual and then not L.Ship.Has_Destination and then L.Ship.Leader = 0 then
                   return No_Destination;
                end if;
                return None;
             when Toggle_Flight_Test =>
                return (if M = Auto then Mode_Busy else None);
+            when Set_Formation =>
+               return Formation_Refusal (W, Slot_Index (C.Slot), C);
+            when Set_AI_Profile =>
+               return (if C.P1 in 0 .. AI_Profile'Pos (AI_Profile'Last) then None else Out_Of_Range);
+            when Set_Low_Observability =>
+               return (if C.P1 in 0 .. 1 and then C.P2 in Detection_Distance'Range then None else Out_Of_Range);
+            when Set_Sensor_Effect =>
+               return (if C.P1 in 0 .. Sensor_Kind'Pos (Sensor_Kind'Last)
+                         and then C.P2 in 0 .. Sensor_Response'Pos (Sensor_Response'Last)
+                       then None else Out_Of_Range);
             when Set_Hull_Shape =>
                if W.Tick /= 0 then
                   return Not_New_Game;
@@ -132,6 +186,18 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             K := Controller_Kind'Val (C.P1);
             if K /= L.Kind and then (K = Empty or else L.Kind = Empty) then
                L.Ship := New_Craft (S);
+               L.Profile := Idle;
+            end if;
+            if K = Empty then
+               --  Followers of a leaving craft leave the formation.
+               for F in Slot_Index loop
+                  if W.Slots (F).Ship.Leader = I64 (S) then
+                     W.Slots (F).Ship.Leader := 0;
+                     W.Slots (F).Ship.Place := No_Corner;
+                     W.Slots (F).Ship.Leader_At := At_Centre;
+                     W.Slots (F).Ship.Spacing := 0;
+                  end if;
+               end loop;
             end if;
             L.Kind := K;
          when Set_Destination =>
@@ -159,12 +225,33 @@ package body Ufo_Kern.Commands with SPARK_Mode is
                L.Ship.Test_Ticks := 0;
                L.Ship.Test_Samples := 0;
                L.Ship.Export_Ready := False;
+               L.Ship.Prog_Rng := V;
+               Ufo_Kern.Manoeuvres.Start (L.Ship);
             else
                L.Ship.Mode := Manual;
                L.Ship.Export_Ready := True;
             end if;
          when Set_Performance =>
             L.Ship.Profile := Performance'Val (C.P1);
+         when Set_Formation =>
+            if C.P1 = 0 then
+               L.Ship.Leader := 0;
+               L.Ship.Place := No_Corner;
+               L.Ship.Leader_At := At_Centre;
+               L.Ship.Spacing := 0;
+            else
+               L.Ship.Leader := C.P1;
+               L.Ship.Place := Corner'Val (C.P2);
+               L.Ship.Leader_At := Leader_Place'Val (C.P3);
+               L.Ship.Spacing := C.P4;
+            end if;
+         when Set_AI_Profile =>
+            L.Profile := AI_Profile'Val (C.P1);
+         when Set_Low_Observability =>
+            L.Ship.Low_Observability := C.P1 = 1;
+            L.Ship.Detection_Range := C.P2;
+         when Set_Sensor_Effect =>
+            L.Ship.Sensors (Sensor_Kind'Val (C.P1)) := Sensor_Response'Val (C.P2);
          when Set_Hull_Shape =>
             L.Ship.Shape := Hull_Shape'Val (C.P1);
             L.Ship.Radius :=

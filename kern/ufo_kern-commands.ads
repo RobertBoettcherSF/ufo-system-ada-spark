@@ -16,7 +16,15 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
       Toggle_Auto,          --  Manual <-> Auto (needs a destination)
       Toggle_Flight_Test,   --  Manual <-> Flight_Test; stopping marks the export ready
       Set_Performance,      --  P1: 0 Standard, 1 Test (Manual and at rest only)
-      Set_Hull_Shape);      --  P1: shape (Hull_Shape'Pos); P2: radius for Sphere, else 0 (tick 0 only)
+      Set_Hull_Shape,       --  P1: shape (Hull_Shape'Pos); P2: radius for Sphere, else 0 (tick 0 only)
+      --  Host commands (lobby and scenario; only the host, From_Human, gives them):
+      Set_Formation,        --  P1: leader slot (0 leaves); P2: corner 1 Front, 2 Left, 3 Right,
+                            --  4 Rear; P3: leader 0 at the centre, 1 on the front corner;
+                            --  P4: spacing in um, 1 m .. 10 km (all 0 to leave)
+      Set_AI_Profile,       --  P1: 0 Idle, 1 Patrol, 2 Follow
+      Set_Low_Observability,  --  P1: 0 or 1; P2: detection range in um (0: not set)
+      Set_Sensor_Effect);   --  P1: 0 radar, 1 infrared, 2 optical; P2: 0 Normal, 1 Invisible,
+                            --  2 Jammed, 3 Glitch
 
    type Command is record
       Slot           : I64;   --  raw slot number from outside; checked by Validate
@@ -38,7 +46,8 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
       Last_Occupied_Slot,    --  the last occupied slot cannot be emptied
       Not_At_Rest,           --  the profile changes only while the craft rests
       Craft_Destroyed,       --  the craft of this slot is destroyed
-      Not_New_Game);         --  the hull shape is chosen before the first tick only
+      Not_New_Game,          --  the hull shape is chosen before the first tick only
+      Bad_Formation);        --  self, empty or following leader, chain, taken or mismatched corner
 
    Max_Commands : constant := 64;   --  per tick
    type Command_List is array (Positive range <>) of Command;

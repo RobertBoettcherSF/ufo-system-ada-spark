@@ -293,6 +293,10 @@ package body Ufo_Kern.Save with SPARK_Mode => Off is
                Take_Bits (C.Prog_Rng);
                Take (0, Manoeuvre_Kind'Pos (Manoeuvre_Kind'Last));
                C.Man_Kind := Manoeuvre_Kind'Val (V);
+               if Status = Ok and then C.Mode = Flight_Test and then C.Man_Kind = None then
+                  Status := Bad_Value;
+                  Bad_Index := Index (S, F_Man_Kind);
+               end if;
                Take (Test_Count'First, Test_Count'Last);
                C.Man_Step := V;
                for P of C.Man_Par loop

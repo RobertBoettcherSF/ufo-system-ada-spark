@@ -102,6 +102,11 @@ package Ufo_Kern.Crafts with SPARK_Mode, Pure is
 
    function Is_Destroyed (C : Craft) return Boolean is (C.Hull = 0);
 
+   -- INV: Sensor_Data_Never_Steers
+   --  Low_Observability, Detection_Range and Sensors are data for later
+   --  sensors only: setting them never changes position, velocity,
+   --  attitude or any decision of the kernel.
+
    function New_Craft (Slot : Slot_Index) return Craft
      with Post => New_Craft'Result.Mode = Manual
                   and then New_Craft'Result.Attitude = Identity

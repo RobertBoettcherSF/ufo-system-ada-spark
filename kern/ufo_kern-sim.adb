@@ -1,8 +1,11 @@
+with Ufo_Base.Ints;
 with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Motion;
 with Ufo_Kern.Pilots;
 with Ufo_Kern.Sea;
 with Ufo_Kern.Guidance;
+with Ufo_Kern.Formation;
+with Ufo_Kern.Manoeuvres;
 
 package body Ufo_Kern.Sim with SPARK_Mode is
 
@@ -12,6 +15,8 @@ package body Ufo_Kern.Sim with SPARK_Mode is
       elsif P < -Position_Limit then P + 2 * Position_Limit
       else P)
      with Pre => P in -2 * Position_Limit .. 2 * Position_Limit - 1;
+
+   Heading_Speed : constant := 15_625;   --  1 m/s on one axis: the travel heading follows the velocity
 
    procedure Step (W : in out World; Commands : Command_List; Events : out Event_List) is
       R   : Refusal;
@@ -32,6 +37,8 @@ package body Ufo_Kern.Sim with SPARK_Mode is
            (Slot => I64 (S), What => What, Kind => Noop, Source => From_Human, Reason => None, Value => Value);
       end Note_World;
 
+      W0 : World;   --  the world before motion: formation guidance reads the leaders here
+
       procedure Move (S : Slot_Index) is
          Ship   : Craft renames W.Slots (S).Ship;
          V0     : constant Speed_Vec := Ship.Velocity;
@@ -48,8 +55,17 @@ package body Ufo_Kern.Sim with SPARK_Mode is
                Ship.Test_Samples := Ship.Test_Samples + 1;
             end if;
          end if;
-         if Ship.Mode = Auto and then Ship.Has_Destination then
+         if Ship.Leader /= 0 and then Ship.Mode /= Manual then
+            declare
+               Ld : constant Slot_Index := Slot_Index (Ship.Leader);
+            begin
+               Ufo_Kern.Formation.Steer
+                 (W0.Slots (Ld).Ship, W0.Slots (Ld).Kind /= Empty and then not Is_Destroyed (W0.Slots (Ld).Ship), Ship);
+            end;
+         elsif Ship.Mode = Auto and then Ship.Has_Destination then
             Ufo_Kern.Guidance.Steer (W.Seed, W.Tick, Ship);
+         elsif Ship.Mode = Flight_Test then
+            Ufo_Kern.Manoeuvres.Fly (Ship);
          end if;
          Ufo_Kern.Motion.Rotate (Ship);
          if Ship.Mode = Auto and then Ship.Phase = Landed then
@@ -62,6 +78,23 @@ package body Ufo_Kern.Sim with SPARK_Mode is
             return;
          end if;
          Ufo_Kern.Motion.Translate (Ship);
+         if abs Ship.Velocity.X >= Heading_Speed or else abs Ship.Velocity.Y >= Heading_Speed then
+            declare
+               --  Scaled up first, so the rounding of the length stays far
+               --  below the unit tolerance of the heading.
+               X : I64 := Ship.Velocity.X;
+               Y : I64 := Ship.Velocity.Y;
+               L : I64;
+            begin
+               while abs X < 2**29 and then abs Y < 2**29 loop
+                  X := X * 2;
+                  Y := Y * 2;
+               end loop;
+               L := Ufo_Base.Ints.Hypot3 (X, Y, 0);
+               Ship.Heading_X := Ufo_Base.Ints.Floor_Div (X * Q_One, L);
+               Ship.Heading_Y := Ufo_Base.Ints.Floor_Div (Y * Q_One, L);
+            end;
+         end if;
          Ship.Position.X := Wrap (Ship.Position.X + Ship.Velocity.X);
          Ship.Position.Y := Wrap (Ship.Position.Y + Ship.Velocity.Y);
          Z := Ship.Position.Z + Ship.Velocity.Z;
@@ -137,6 +170,7 @@ package body Ufo_Kern.Sim with SPARK_Mode is
             end if;
          end if;
       end loop;
+      W0 := W;
       for S in Slot_Index loop
          if W.Slots (S).Kind /= Empty then
             Move (S);

@@ -6,7 +6,9 @@ with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 package Ufo_Kern.Worlds with SPARK_Mode, Pure is
 
    type Controller_Kind is (Empty, Human, AI);
-   type AI_Profile is (Idle);
+   type AI_Profile is (Idle, Patrol, Follow);
+   --  Idle: hold station. Patrol: fly a loop of four waypoints from the seed.
+   --  Follow: switch to Auto to keep the formation place.
 
    type Slot is record
       Kind    : Controller_Kind;
