@@ -25,6 +25,7 @@ build tests/kern_tests.adb kern_tests
 ./obj/native/kern_tests > obj/native/kern.log 2>&1 || { cat obj/native/kern.log; echo "kern tests FAILED" >&2; exit 1; }
 tail -1 obj/native/kern.log
 echo "kern ok"
+./obj/native/inv_check kern docs/kern-vertraege.md tests
 build tests/run_tests.adb run_tests
 echo "build ok: tests (0 warnings)"
 build tests/verdict_probe.adb verdict_probe
