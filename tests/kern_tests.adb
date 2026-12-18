@@ -24,6 +24,9 @@ with Ufo_Kern.Save; use Ufo_Kern.Save;
 with Ufo_Kern.Attitude;
 with Ufo_Kern.Commands; use Ufo_Kern.Commands;
 with Ufo_Kern.Sim; use Ufo_Kern.Sim;
+with Ufo_Kern.Music;
+with Ufo_Kern.Stroke_Font;
+with Ufo_Kern.Cockpit;
 
 procedure Kern_Tests is
 
@@ -1692,6 +1695,103 @@ procedure Kern_Tests is
       Check (World_Hash (Split) = World_Hash (Straight), "save and load in the middle keeps the hash");
    end Test_Inv_Replay_Same_Hash;
 
+
+   procedure Test_Inv_Music_Deterministic is
+      use Ufo_Kern.Music;
+      F0   : constant Natural := Beat_Freq_Hz (42, 0);
+      Diff : Boolean := False;
+   begin
+      Start ("Inv_Music_Deterministic");
+      for B in U64 range 0 .. 31 loop
+         declare
+            F1 : constant Natural := Beat_Freq_Hz (42, B);
+            F2 : constant Natural := Beat_Freq_Hz (42, B);
+            In_Scale : Boolean := False;
+         begin
+            Check (F1 = F2, "same seed and beat give the same pitch");
+            for I in Scale'Range loop
+               if F1 = Scale (I) then
+                  In_Scale := True;
+               end if;
+            end loop;
+            Check (In_Scale, "pitch belongs to the own scale");
+            if F1 /= F0 then
+               Diff := True;
+            end if;
+         end;
+      end loop;
+      Check (Diff, "sequence is not constant over 32 beats");
+   end Test_Inv_Music_Deterministic;
+
+   procedure Test_Inv_Cockpit_Draw_List_Valid is
+      use Ufo_Kern.Cockpit;
+      use Ufo_Kern.Stroke_Font;
+      W    : World := New_World (2026, [1 => Human, others => Empty]);
+      Ev   : Event_List;
+      T    : Telemetry;
+      DL1  : Draw_List;
+      DL2  : Draw_List;
+      G_A  : constant Glyph := Glyph_Of ('A');
+      G_0  : constant Glyph := Glyph_Of ('0');
+      Valid_Ops : Boolean := True;
+   begin
+      Start ("Inv_Cockpit_Draw_List_Valid");
+      Check (G_A.Count > 0, "stroke glyph A has segments");
+      Check (G_0.Count > 0, "stroke glyph 0 has segments");
+      Check (Sound_Speed_M_S (0) = 340, "sea-level sound speed is 340 m/s");
+      Check (Sound_Speed_M_S (11_000) = 295, "tropopause sound speed is 295 m/s");
+      Check (Sound_Speed_M_S (5_500) in 316 .. 319, "mid-altitude sound speed decreases linearly");
+
+      --  At rest in 120 kt headwind at 500 m: ground speed 0, apparent airspeed ~120 kt, baro alt 500 m.
+      T := Read_Telemetry (W, 1);
+      Check (T.Ground_Speed_Kt = 0, "ground speed 0 at rest");
+      Check (T.Airspeed_Kt in 119 .. 121, "apparent airspeed ~120 kt in default headwind");
+      Check (T.Wind_Speed_Kt in 119 .. 121, "wind speed ~120 kt");
+      Check (T.Baro_Alt_M = 500, "barometric altitude 500 m");
+      Check (T.Radar_Alt_M in 495 .. 501, "radar altitude ~498 m above sea");
+      Check (T.Mach_100 in 17 .. 19, "Mach ~0.18 at 120 kt");
+      Check (T.Hull_Pct = 100, "hull 100 percent");
+
+      --  Command forward velocity and step 128 ticks; ground speed and FPM respond.
+      Step (W, [(1, Set_Translation, 2_000_000, 0, 0, 0)], Ev);
+      for K in 1 .. 128 loop
+         Step (W, [1 .. 0 => (1, Noop, 0, 0, 0, 0)], Ev);
+      end loop;
+      T := Read_Telemetry (W, 1);
+      Check (T.Ground_Speed_Kt > 100, "ground speed rises after forward command");
+      Check (T.Fpm_Valid, "flight-path marker valid in forward flight");
+
+      Build_Cockpit (W, 1, 50, False, Evt_None, 0, DL1);
+      Build_Cockpit (W, 1, 50, False, Evt_None, 0, DL2);
+      Check (DL1.Count >= 100, "cockpit draw list contains instrument primitives");
+      Check (DL1.Count = DL2.Count, "draw list count is deterministic");
+      for I in 1 .. DL1.Count loop
+         if DL1.Ops (I) /= DL2.Ops (I) then
+            Valid_Ops := False;
+         end if;
+         if DL1.Ops (I).Kind < Op_Rect or else DL1.Ops (I).Kind > Op_Circle then
+            Valid_Ops := False;
+         end if;
+         case DL1.Ops (I).Kind is
+            when Op_Rect | Op_Line =>
+               if DL1.Ops (I).E < 0 or else DL1.Ops (I).E > Max_Color then
+                  Valid_Ops := False;
+               end if;
+            when Op_Arc =>
+               if DL1.Ops (I).F < 0 or else DL1.Ops (I).F > Max_Color then
+                  Valid_Ops := False;
+               end if;
+            when Op_Circle =>
+               if DL1.Ops (I).D < 0 or else DL1.Ops (I).D > Max_Color then
+                  Valid_Ops := False;
+               end if;
+            when others =>
+               Valid_Ops := False;
+         end case;
+      end loop;
+      Check (Valid_Ops, "all draw-list ops are deterministic and within valid opcode/colour bounds");
+   end Test_Inv_Cockpit_Draw_List_Valid;
+
 begin
    Test_Base_Ints;
    Test_Base_Hash;
@@ -1742,5 +1842,7 @@ begin
    Test_Inv_Recorder_Matches_Replay;
    Test_Inv_Record_Roundtrip;
    Test_Inv_Record_Checked;
+   Test_Inv_Music_Deterministic;
+   Test_Inv_Cockpit_Draw_List_Valid;
    Finish;
 end Kern_Tests;

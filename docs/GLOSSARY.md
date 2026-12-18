@@ -57,3 +57,6 @@ Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and 
 | Sensor effect | What one sensor (radar, infrared, optical) shows of a craft: normal, invisible, jammed or glitching; data only, read by later sensors. | Ufo_Kern.Crafts, Set_Sensor_Effect |
 | Computer profile | What a computer pilot does: Idle, Patrol (a loop of four waypoints) or Follow (keep a formation place). | Ufo_Kern.Worlds.AI_Profile |
 | Host ABI | Integer-only interface between the Ada kernel and a JS or native host (no game logic). | Ufo_Host |
+| Draw list | Bounded array of integer graphics primitives (rect, line, arc, circle) computed in Ada and drawn by JS. | Ufo_Kern.Cockpit.Draw_List |
+| Stroke font | Own vector glyph set on a 4 x 6 integer grid emitted as line segments; no named font. | Ufo_Kern.Stroke_Font |
+| Music sequence | Pure integer pitch function of (Seed, Beat) at 120 BPM from an own eight-note scale. | Ufo_Kern.Music.Beat_Freq_Hz |

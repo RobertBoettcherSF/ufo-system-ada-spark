@@ -49,3 +49,5 @@ carries it too; the plain-Ada build checks those at run time (`-gnata`).
 | Recorder_Matches_Replay | Ufo_Kern.Recorder | Saving world and recorder mid-test and loading both gives the same recorder and hashes as a straight run. | Test_Inv_Recorder_Matches_Replay |
 | Record_Roundtrip | Ufo_Kern.Flight_Record | Decoding an encoded flight record gives Ok, the same header and the same samples. | Test_Inv_Record_Roundtrip |
 | Record_Checked | Ufo_Kern.Flight_Record | A wrong size, magic, version, channel table, header value or any changed byte (CRC-32) is refused with its status. | Test_Inv_Record_Checked |
+| Music_Deterministic | Ufo_Kern.Music | Beat_Freq_Hz is a pure integer function of (Seed, Beat) that always returns a pitch from Scale, identical on native and WASM. | Test_Inv_Music_Deterministic |
+| Cockpit_Draw_List_Valid | Ufo_Kern.Cockpit | Build_Cockpit is a pure integer function that emits a bounded list of valid draw primitives (opcodes 1 .. 4, colour ids 0 .. Max_Color) with stroke-font labels, never mutating the world. | Test_Inv_Cockpit_Draw_List_Valid |
