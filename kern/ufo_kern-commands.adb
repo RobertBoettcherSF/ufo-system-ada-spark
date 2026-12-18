@@ -3,6 +3,7 @@ with Ufo_Kern.Crafts; use Ufo_Kern.Crafts;
 with Ufo_Kern.Attitude;
 with Ufo_Kern.Motion;
 with Ufo_Kern.Shapes;
+with Ufo_Kern.Metric;
 with Ufo_Kern.Guidance;
 with Ufo_Kern.Manoeuvres;
 with Ufo_Base.Ints;
@@ -157,7 +158,45 @@ package body Ufo_Kern.Commands with SPARK_Mode is
                   return Not_At_Rest;
                end if;
                return None;
-            when Select_Mode | Set_Warp | Set_Hardening =>
+            when Select_Mode =>
+               if C.P1 not in 0 .. Transit_Mode'Pos (Transit_Mode'Last) then
+                  return Out_Of_Range;
+               end if;
+               declare
+                  Alt_M : constant I64 := (L.Ship.Position.Z - L.Ship.Radius) / 1_000_000;
+                  NM    : constant Transit_Mode := Transit_Mode'Val (C.P1);
+                  Max_T : constant I64 := Ufo_Kern.Metric.Max_Throttle (NM, Alt_M);
+               begin
+                  if Max_T < 0 then
+                     return Interlock_Violated;
+                  elsif L.Ship.Warp_On and then (Max_T = 0 or else L.Ship.Warp_T > Max_T) then
+                     return Interlock_Violated;
+                  end if;
+               end;
+               return None;
+            when Set_Warp =>
+               if C.P1 not in 0 .. 1
+                 or else C.P2 not in Bubble_Radius
+                 or else C.P3 not in Bubble_Wall
+                 or else C.P4 not in Warp_Throttle
+               then
+                  return Out_Of_Range;
+               end if;
+               if C.P1 = 1 then
+                  declare
+                     Alt_M : constant I64 := (L.Ship.Position.Z - L.Ship.Radius) / 1_000_000;
+                     Max_T : constant I64 := Ufo_Kern.Metric.Max_Throttle (L.Ship.Transit, Alt_M);
+                  begin
+                     if Max_T <= 0 or else C.P4 > Max_T then
+                        return Interlock_Violated;
+                     end if;
+                  end;
+               end if;
+               return None;
+            when Set_Hardening =>
+               if C.P1 not in Hardening_Level then
+                  return Out_Of_Range;
+               end if;
                return None;
          end case;
       end;
@@ -258,8 +297,15 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             L.Ship.Shape := Hull_Shape'Val (C.P1);
             L.Ship.Radius :=
               Ufo_Kern.Shapes.Geometry_Of (L.Ship.Shape, (if C.P1 = Hull_Shape'Pos (Sphere) then C.P2 else 1)).Enclosing;
-         when Select_Mode | Set_Warp | Set_Hardening =>
-            null;
+         when Select_Mode =>
+            L.Ship.Transit := Transit_Mode'Val (C.P1);
+         when Set_Warp =>
+            L.Ship.Warp_On := C.P1 = 1;
+            L.Ship.Bubble_R := C.P2;
+            L.Ship.Bubble_S := C.P3;
+            L.Ship.Warp_T := (if C.P1 = 1 then C.P4 else 0);
+         when Set_Hardening =>
+            L.Ship.Hardening := C.P1;
       end case;
    end Apply;
 

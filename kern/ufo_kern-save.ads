@@ -6,10 +6,10 @@ with Ufo_Kern.Worlds; use Ufo_Kern.Worlds;
 package Ufo_Kern.Save with SPARK_Mode, Pure is
 
    Magic          : constant := 16#5546_4F57_4F52_4C44#;
-   Format_Version : constant := 2;   --  2: M3 motion, flight test, formation, shape, sensor data
+   Format_Version : constant := 3;   --  3: M6 metric, warp bubble, reactor, transit mode, heat, hardening
 
    Header_Values : constant := 8;   --  magic, version, tick, seed, generator, wind x/y/z
-   Slot_Values   : constant := 63;
+   Slot_Values   : constant := 73;
 
    --  Position of each field inside a slot block (1-based). Value index of
    --  field F of slot S: Index (S, F). The order is the order of Encode.
@@ -49,6 +49,16 @@ package Ufo_Kern.Save with SPARK_Mode, Pure is
    F_Low_Obs      : constant := 59;
    F_Detect_Range : constant := 60;
    F_Sensors      : constant := 61;   --  radar, infrared, optical
+   F_Transit      : constant := 64;
+   F_Warp_On      : constant := 65;
+   F_Bubble_R     : constant := 66;
+   F_Bubble_S     : constant := 67;
+   F_Warp_T       : constant := 68;
+   F_Reactor      : constant := 69;
+   F_Hardening    : constant := 70;
+   F_Hull_Heat    : constant := 71;
+   F_Heat_Dmg_Acc : constant := 72;
+   F_Clock_Lag    : constant := 73;
    Value_Count   : constant := Header_Values + Max_Slots * Slot_Values;
    Encoded_Size  : constant := 8 * Value_Count;
 

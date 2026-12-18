@@ -6,6 +6,7 @@ with Ufo_Kern.Sea;
 with Ufo_Kern.Guidance;
 with Ufo_Kern.Formation;
 with Ufo_Kern.Manoeuvres;
+with Ufo_Kern.Metric;
 
 package body Ufo_Kern.Sim with SPARK_Mode is
 
@@ -42,9 +43,14 @@ package body Ufo_Kern.Sim with SPARK_Mode is
       procedure Move (S : Slot_Index) is
          Ship   : Craft renames W.Slots (S).Ship;
          V0     : constant Speed_Vec := Ship.Velocity;
-         Z      : I64;
-         Ground : I64;
-         Damage : I64;
+         Z         : I64;
+         Ground    : I64;
+         Damage    : I64;
+         Collapsed : Boolean;
+         Heat_Dmg  : I64;
+         Spent     : I64;
+         Recharged : I64;
+
       begin
          if Is_Destroyed (Ship) then
             return;
@@ -131,6 +137,16 @@ package body Ufo_Kern.Sim with SPARK_Mode is
             Note_World (S, Top_Contact, 0);
          end if;
          Ship.Position.Z := Z;
+         Ufo_Kern.Metric.Step_Metric
+           (Ship, (Ship.Position.Z - Ship.Radius) / 1_000_000,
+            Collapsed, Heat_Dmg, Spent, Recharged);
+         pragma Assert (Spent >= 0 and then Recharged >= 0);
+         if Collapsed then
+            Note_World (S, Bubble_Collapse, Ufo_Kern.Metric.Collapse_Damage);
+         end if;
+         if Heat_Dmg > 0 then
+            Note_World (S, Heat_Damage, Heat_Dmg);
+         end if;
          if Is_Destroyed (Ship) then
             Ship.Velocity := Zero_Speed;
             Ship.Demand := Zero_Speed;
@@ -143,6 +159,9 @@ package body Ufo_Kern.Sim with SPARK_Mode is
             end if;
             Ship.Mode := Manual;
             Ship.Phase := Idle;
+            Ship.Warp_On := False;
+            Ship.Warp_T := 0;
+            Ship.Transit := Hover_Hold;
             Note_World (S, Craft_Destroyed, 0);
          end if;
       end Move;

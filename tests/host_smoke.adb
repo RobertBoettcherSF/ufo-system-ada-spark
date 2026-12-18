@@ -28,7 +28,7 @@ procedure Host_Smoke is
    H_Hi : U32;
 begin
    Check (Ufo_ABI_Version = 1, "abi version");
-   Check (Ufo_World_Save_Size = 3_088, "world save size");
+   Check (Ufo_World_Save_Size = 3_568, "world save size");
    Check (Ufo_Buf_Cap >= 1_600_000, "buf cap");
    Check (Ufo_Buf_Addr /= 0, "buf addr nonzero");
 
@@ -83,7 +83,7 @@ begin
    H_Lo := Ufo_Hash_Lo;
    H_Hi := Ufo_Hash_Hi;
    Len := Ufo_Save_World;
-   Check (Len = 3_088, "save world len");
+   Check (Len = 3_568, "save world len");
    Check (Ufo_Load_World (Len) = 0, "load world ok");
    Check (Ufo_Hash_Lo = H_Lo and then Ufo_Hash_Hi = H_Hi, "world hash preserved");
 

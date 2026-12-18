@@ -28,7 +28,7 @@ package body Ufo_Kern.Recorder with SPARK_Mode => Off is
          Ch_Felt_Peak    => Peak,
          Ch_Felt_Edge    => L.Edge_Max,
          Ch_Head_Feet    => L.Head_Feet,
-         Ch_Felt_Field   => 0,
+         Ch_Felt_Field   => L.Felt_Field,
          Ch_Att_W        => C.Attitude.W, Ch_Att_X => C.Attitude.X, Ch_Att_Y => C.Attitude.Y,
          Ch_Att_Z        => C.Attitude.Z,
          Ch_Rate_X       => C.Rates.X, Ch_Rate_Y => C.Rates.Y, Ch_Rate_Z => C.Rates.Z,

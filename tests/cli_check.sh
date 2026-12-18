@@ -26,7 +26,7 @@ refuses 'new 1 HHHHHH\nhash 3' 'wrong number of words for hash'
 # A save with a changed version byte and a cut save are refused, never converted.
 printf 'new 1 HAEEEE\nrun 3\nsave %s/w.save\n' "$D" > "$D/s.script"
 "$CLI" "$D/s.script" > "$D/out" 2>&1 || fail "save failed"
-printf '\003' | dd of="$D/w.save" bs=1 seek=8 conv=notrunc 2>/dev/null
+printf '\002' | dd of="$D/w.save" bs=1 seek=8 conv=notrunc 2>/dev/null
 refuses "new 1 HHHHHH\nload $D/w.save" 'save refused: BAD_VERSION at value 2'
 head -c 100 "$D/w.save" > "$D/cut.save"
 refuses "new 1 HHHHHH\nload $D/cut.save" 'save has the wrong size'

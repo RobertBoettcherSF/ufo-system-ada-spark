@@ -553,7 +553,7 @@ procedure Kern_Tests is
       Check (Refuses (W, Cmd (1, Set_Translation, 3_000_000, 3_000_000, 3_000_000), Out_Of_Range),
              "translation above the speed limit of the profile");
       Check (Refuses (W, Cmd (1, Set_Rotation, 0, -2**25 - 1, 0), Out_Of_Range), "rotation too fast");
-      Check (Refuses (W, Cmd (1, Set_Performance, 2), Out_Of_Range), "unknown profile");
+      Check (Refuses (W, Cmd (1, Set_Performance, 3), Out_Of_Range), "unknown profile");
       Check (Refuses (W, Cmd (1, Set_Destination, Position_Limit, 0, 0, 0), Out_Of_Range), "destination outside");
       Check (Refuses (W, Cmd (1, Set_Destination, 0, 0, 0, 2), Out_Of_Range), "unknown destination kind");
       Check (Refuses (W, Cmd (1, Set_Slot_Controller, 3), Out_Of_Range), "unknown controller kind");

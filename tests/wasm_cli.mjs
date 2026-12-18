@@ -36,6 +36,9 @@ const KIND = {
   aiprofile: 11,
   lowobs: 12,
   sensor: 13,
+  mode: 14,
+  warp: 15,
+  hardening: 16,
 };
 
 const MODE_NAME = ["MANUAL", "AUTO", "FLIGHT_TEST"];

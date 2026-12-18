@@ -1,6 +1,7 @@
 with Ufo_Base.Ints; use Ufo_Base.Ints;
 with Ufo_Base.Trig;
 with Ufo_Kern.Shapes; use Ufo_Kern.Shapes;
+with Ufo_Kern.Metric;
 
 package body Ufo_Kern.Crew with SPARK_Mode is
 
@@ -77,8 +78,10 @@ package body Ufo_Kern.Crew with SPARK_Mode is
       G    : constant Geometry := Hull (C);
       Mid  : constant Felt_Vec := Felt (C, Person_Middle (C));
       Most : I64 := 0;
-      Head : constant Felt_Vec := Felt (C, (0, 0, -G.Deck_Drop + Person_Height));
-      Feet : constant Felt_Vec := Felt (C, (0, 0, -G.Deck_Drop));
+      Head      : constant Felt_Vec := Felt (C, (0, 0, -G.Deck_Drop + Person_Height));
+      Feet      : constant Felt_Vec := Felt (C, (0, 0, -G.Deck_Drop));
+      Rigid_Mag : constant I64 := Length (Mid);
+      FF        : I64 := 0;
    begin
       for K in I64 range 0 .. 7 loop
          declare
@@ -96,11 +99,22 @@ package body Ufo_Kern.Crew with SPARK_Mode is
             Most := I64'Max (Most, Length (Felt (C, P)));
          end;
       end loop;
-      return (Middle    => Mid,
-              Magnitude => Length (Mid),
-              Edge_Max  => Most,
+      if C.Warp_On then
+         declare
+            K          : constant I64 := Ufo_Kern.Metric.Field_K_Ppm (C.Warp_T, True);
+            Field_Str  : constant I64 := K - Ufo_Kern.Metric.Ppm_One;
+            Scaled_Mag : constant I64 := Rigid_Mag / 1_000;
+            Step1      : constant I64 := (Scaled_Mag * Field_Str) / 1_000;
+            Denom      : constant I64 := (C.Bubble_R * C.Bubble_S) / 10;
+         begin
+            FF := (Step1 * 187) / Denom;
+         end;
+      end if;
+      return (Middle     => Mid,
+              Magnitude  => Rigid_Mag,
+              Edge_Max   => Most,
               Head_Feet  => Length ((Head.X - Feet.X, Head.Y - Feet.Y, Head.Z - Feet.Z)),
-              Felt_Field => 0);
+              Felt_Field => FF);
    end Load;
 
 end Ufo_Kern.Crew;
