@@ -484,8 +484,8 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
    procedure Put_Mode_Label (B : in out Short_Text; M : Flight_Mode; P : Auto_Phase) is
    begin
       case M is
-         when Manual      => Put_Str (B, "MODE: MANUAL");
-         when Flight_Test => Put_Str (B, "MODE: FLIGHT TEST");
+         when Manual      => Put_Str (B, "MANUAL");
+         when Flight_Test => Put_Str (B, "FLIGHT TEST");
          when Auto =>
             case P is
                when Idle     => Put_Str (B, "AUTO: IDLE");
@@ -608,22 +608,22 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
             else Col_Ok);
          Hull_Sweep : constant I64 := (I64 (T.Hull_Pct) * 3_600) / 100;
       begin
-         Circle (List, 760, 558, 36, Col_Border, False, 2);
+         Circle (List, 746, 558, 36, Col_Border, False, 2);
          if Hull_Sweep > 0 then
-            Arc (List, 760, 558, 36, -900, -900 + Hull_Sweep, Hull_Col);
+            Arc (List, 746, 558, 36, -900, -900 + Hull_Sweep, Hull_Col);
          end if;
-         Text (List, 736, 546, "HULL", 2, Col_Muted, 1);
+         Text (List, 722, 546, "HULL", 2, Col_Muted, 1);
          B.Len := 0; Put_Int (B, I64 (T.Hull_Pct)); Put_Str (B, "%");
-         Text (List, 736, 562, B.Data (1 .. B.Len), 2, Hull_Col, 1);
+         Text (List, 722, 562, B.Data (1 .. B.Len), 2, Hull_Col, 1);
       end;
 
       B.Len := 0; Put_Mode_Label (B, T.Mode, T.Phase);
-      Text (List, 814, 526, B.Data (1 .. B.Len), 2,
+      Text (List, 796, 526, B.Data (1 .. B.Len), 2,
             (if T.Mode = Manual then Col_Ok else Col_Accent), 1);
       B.Len := 0; Put_Str (B, "TICK "); Put_Int (B, W.Tick);
-      Text (List, 814, 552, B.Data (1 .. B.Len), 2, Col_Muted, 1);
+      Text (List, 796, 552, B.Data (1 .. B.Len), 2, Col_Muted, 1);
       if T.Hull_Pct = 0 then
-         Text (List, 814, 578, "DESTROYED", 2, Col_Alert, 1);
+         Text (List, 796, 578, "DESTROYED", 2, Col_Alert, 1);
       end if;
 
       declare
