@@ -3,169 +3,262 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UFO Flight Sim — M4 WASM Verification</title>
+<title>UFO Flight Sim — Desktop Cockpit</title>
 <style>
   :root {
-    --bg: #0b1018;
-    --panel: #131b27;
-    --border: #253347;
-    --text: #e6eef8;
-    --muted: #93a4bc;
+    --bg: #080c12;
+    --panel: #101722;
+    --border: #243347;
+    --text: #e6edf5;
+    --muted: #8ea1b8;
+    --accent: #38bdf8;
     --ok: #2ecc71;
+    --warn: #f59e0b;
     --bad: #e74c3c;
-    --accent: #4da3ff;
   }
   * { box-sizing: border-box; }
-  body {
+  html, body {
     margin: 0;
-    padding: 1rem;
-    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    padding: 0;
+    height: 100%;
     background: var(--bg);
     color: var(--text);
-    line-height: 1.45;
+    font-family: sans-serif;
+    overflow: hidden;
   }
-  main { max-width: 860px; margin: 0 auto; }
-  header {
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+  }
+  .topbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.45rem;
+    padding: 0.4rem 0.75rem;
+    background: var(--panel);
     border-bottom: 1px solid var(--border);
-    padding-bottom: 0.75rem;
-    margin-bottom: 1rem;
+    flex: 0 0 auto;
   }
-  h1 { margin: 0; font-size: 1.35rem; }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 0.65rem;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 0.98rem;
+    letter-spacing: 0.02em;
+  }
   .stamp {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.85rem;
+    font-family: monospace;
+    font-size: 0.76rem;
     color: var(--muted);
   }
   .toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
     align-items: center;
-    margin-bottom: 1rem;
+    gap: 0.35rem;
   }
   button {
-    background: var(--panel);
+    background: #172232;
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 0.45rem 0.75rem;
-    font-size: 0.9rem;
+    border-radius: 5px;
+    padding: 0.28rem 0.58rem;
+    font-size: 0.8rem;
     cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease;
   }
-  button:hover, button:focus-visible { border-color: var(--accent); outline: none; }
-  button[aria-pressed="true"] { border-color: var(--accent); background: #1c2c42; }
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 1rem;
-    margin-bottom: 1rem;
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: #1b314a;
+    color: #ffffff;
   }
-  .verdict {
-    font-size: 1.2rem;
-    font-weight: 700;
-    padding: 0.65rem 0.9rem;
-    border-radius: 6px;
-    display: inline-block;
-    margin-bottom: 0.75rem;
+  button.active-mode {
+    border-color: var(--warn);
+    background: #332612;
+    color: #fde68a;
   }
-  .verdict.ok { background: rgba(46, 204, 113, 0.16); color: var(--ok); border: 1px solid var(--ok); }
-  .verdict.bad { background: rgba(231, 76, 60, 0.16); color: var(--bad); border: 1px solid var(--bad); }
-  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-  th, td {
-    text-align: left;
-    padding: 0.45rem 0.5rem;
-    border-bottom: 1px solid var(--border);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  .stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    background: #05080d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
   }
-  th { color: var(--muted); font-family: inherit; }
-  .ok-text { color: var(--ok); }
-  .bad-text { color: var(--bad); }
-  .note { color: var(--muted); font-size: 0.88rem; }
+  .viewport-box {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: calc(100vh * 16 / 9);
+    max-height: calc(100vw * 9 / 16);
+    aspect-ratio: 16 / 9;
+    background: #05080d;
+  }
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #hud-canvas {
+    pointer-events: auto;
+    cursor: crosshair;
+  }
   .err-banner {
     display: none;
-    background: rgba(231, 76, 60, 0.18);
-    border: 1px solid var(--bad);
+    position: absolute;
+    inset: 1rem;
+    z-index: 30;
+    background: rgba(24, 12, 14, 0.96);
+    border: 2px solid var(--bad);
     color: #ffd5d0;
-    padding: 0.75rem;
-    border-radius: 6px;
-    margin-bottom: 1rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 1.25rem;
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 0.95rem;
+    overflow: auto;
+  }
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.35rem 0.75rem;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    font-size: 0.76rem;
+    color: var(--muted);
+    flex: 0 0 auto;
+  }
+  .controls-bar .hint {
+    font-family: monospace;
   }
   dialog {
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 8px;
-    max-width: 680px;
+    max-width: 700px;
     width: 92vw;
     padding: 1rem;
   }
-  dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
-  textarea, pre {
-    width: 100%;
+  dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+  textarea, pre, select {
     background: var(--bg);
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 0.5rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 0.45rem;
+    font-family: monospace;
     font-size: 0.82rem;
   }
-  pre { max-height: 240px; overflow: auto; white-space: pre-wrap; }
-  .dialog-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+  textarea, pre { width: 100%; }
+  pre { max-height: 220px; overflow: auto; white-space: pre-wrap; }
+  .dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.65rem;
+  }
+  .map-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    aspect-ratio: 1 / 1;
+    margin: 0.5rem auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    background: #07131f;
+  }
+  #map-canvas {
+    position: static;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+  .bad-text { color: var(--bad); }
+  .ok-text { color: var(--ok); }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
   }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <div>
-      <h1 id="t-title">UFO Flight Sim — M4 WASM Check</h1>
-      <div class="stamp" id="build-stamp">__BUILD_STAMP__</div>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <h1 id="t-title">UFO Flight Sim — Desktop Cockpit</h1>
+      <span class="stamp" id="build-stamp">__BUILD_STAMP__</span>
     </div>
-    <div class="toolbar" style="margin-bottom:0">
-      <button type="button" data-lang="en-GB" aria-pressed="true">🇬🇧 EN</button>
-      <button type="button" data-lang="de" aria-pressed="false">🇩🇪 DE</button>
-      <button type="button" data-lang="es" aria-pressed="false">🇪🇸 ES</button>
-      <button type="button" data-lang="fr" aria-pressed="false">🇫🇷 FR</button>
+    <div class="toolbar">
+      <button type="button" id="btn-auto" aria-pressed="false">Auto</button>
+      <button type="button" id="btn-test" aria-pressed="false">Flight test</button>
+      <button type="button" id="btn-map" aria-pressed="false">Map</button>
+      <button type="button" id="btn-hold">Hold</button>
+      <button type="button" id="btn-pause" aria-pressed="false">Pause (P)</button>
+      <button type="button" id="btn-music" aria-pressed="false">Music (M)</button>
       <button type="button" id="btn-sound" aria-pressed="false">Sound off</button>
+      <button type="button" data-lang="en-GB" aria-pressed="true">EN</button>
+      <button type="button" data-lang="de" aria-pressed="false">DE</button>
+      <button type="button" data-lang="es" aria-pressed="false">ES</button>
+      <button type="button" data-lang="fr" aria-pressed="false">FR</button>
       <button type="button" id="btn-debug">Debug (F9)</button>
     </div>
   </header>
 
-  <div id="err-banner" class="err-banner" role="alert"></div>
-
-  <section class="card">
-    <div id="verdict" class="verdict">Running...</div>
-    <p id="t-subtitle" class="note">Fixed flight run in WebAssembly compared against native GNAT 12.3 / 14 hashes. No cockpit yet (M5).</p>
-    <div class="toolbar">
-      <button type="button" id="btn-rerun">Re-run fixed flight</button>
-      <button type="button" id="btn-all">Run all 4 golden runs</button>
+  <main class="stage">
+    <div id="err-banner" class="err-banner" role="alert"></div>
+    <div class="viewport-box" id="viewport-box">
+      <canvas id="gl-canvas" width="1280" height="720"></canvas>
+      <canvas id="hud-canvas" width="1280" height="720"></canvas>
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th id="th-run">Run</th>
-          <th id="th-tick">Tick</th>
-          <th id="th-native">Native hash</th>
-          <th id="th-wasm">WASM hash</th>
-          <th id="th-status">Status</th>
-        </tr>
-      </thead>
-      <tbody id="results-body"></tbody>
-    </table>
-    <p id="meta-line" class="note"></p>
-  </section>
-</main>
+  </main>
+
+  <footer class="controls-bar">
+    <span class="hint" id="t-controls">W/A/S/D move | R/F up/down | Mouse/Arrows yaw/pitch | Q/E roll | X spin | Wheel/Z/C throttle | Space hold | M music | P pause | F9 debug</span>
+    <span class="stamp" id="status-line">READY</span>
+  </footer>
+</div>
+
+<dialog id="map-dialog">
+  <h2 id="t-map-title" style="margin-top:0">Open-Sea Map — Set Auto Destination</h2>
+  <p id="t-map-note" style="margin:0.25rem 0 0.5rem;color:var(--muted);font-size:0.85rem">Click anywhere on the open sea to set a destination relative to the craft (range +-20 km). No third-party map data.</p>
+  <div class="dialog-actions" style="margin-top:0;margin-bottom:0.5rem">
+    <label for="dest-kind" id="t-dest-kind">Destination:</label>
+    <select id="dest-kind">
+      <option value="0" id="opt-air">In air</option>
+      <option value="1" id="opt-surface">On sea surface (Landing)</option>
+    </select>
+    <label for="dest-alt" id="t-dest-alt">Altitude (m):</label>
+    <select id="dest-alt">
+      <option value="200">200 m</option>
+      <option value="500" selected>500 m</option>
+      <option value="1500">1500 m</option>
+      <option value="3500">3500 m</option>
+    </select>
+  </div>
+  <div class="map-wrap">
+    <canvas id="map-canvas" width="480" height="480"></canvas>
+  </div>
+  <p id="map-coords" class="stamp" style="text-align:center;margin:0.35rem 0">--</p>
+  <div class="dialog-actions">
+    <button type="button" id="btn-map-auto">Engage Auto</button>
+    <button type="button" id="btn-map-close">Close</button>
+  </div>
+</dialog>
 
 <dialog id="debug-dialog">
   <h2 id="t-dbg-title" style="margin-top:0">Debug Report (F9)</h2>
@@ -190,578 +283,1121 @@
 
   const I18N = {
     "en-GB": {
-      title: "UFO Flight Sim — M4 WASM Check",
-      subtitle: "Fixed flight run in WebAssembly compared against native GNAT 12.3 / 14 hashes. No cockpit yet (M5).",
-      match: "Hashes match",
-      mismatch: "Hash mismatch",
-      running: "Running...",
+      title: "UFO Flight Sim — Desktop Cockpit",
+      auto: "Auto",
+      flightTest: "Flight test",
+      map: "Map",
+      hold: "Hold",
+      pause: "Pause (P)",
+      paused: "Paused (P)",
+      musicOn: "Music on (M)",
+      musicOff: "Music muted (M)",
       soundOff: "Sound off",
       soundOn: "Sound on",
       debug: "Debug (F9)",
-      rerun: "Re-run fixed flight",
-      runAll: "Run all 4 golden runs",
-      thRun: "Run",
-      thTick: "Tick",
-      thNative: "Native hash",
-      thWasm: "WASM hash",
-      thStatus: "Status",
-      ok: "MATCH",
-      fail: "DIFF",
+      controls: "W/A/S/D move | R/F up/down | Mouse/Arrows yaw/pitch | Q/E roll | X spin | Wheel/Z/C throttle | Space hold | M music | P pause | F9 debug",
+      webglMissing: "WebGL2 is required to render the outside view and is not available in this browser. No fallback renderer is used.",
+      mapTitle: "Open-Sea Map — Set Auto Destination",
+      mapNote: "Click anywhere on the open sea to set a destination relative to the craft (range +-20 km). No third-party map data.",
+      destKind: "Destination:",
+      optAir: "In air",
+      optSurface: "On sea surface (Landing)",
+      destAlt: "Altitude (m):",
+      engageAuto: "Engage Auto",
+      close: "Close",
       dbgTitle: "Debug Report (F9)",
       dbgExpected: "What did you expect? (required for manual report)",
       dbgNeedExpected: "Please enter what you expected before exporting.",
       dlJson: "Download JSON",
       dlMd: "Download Markdown",
       copyJson: "Copy JSON",
-      close: "Close",
-      copied: "Copied",
+      copied: "Copied JSON to clipboard.",
+      pointerHint: "Click viewport for mouse look (Esc releases)"
     },
     "de": {
-      title: "UFO-Flugsim — M4 WASM-Prüfung",
-      subtitle: "Fester Fluglauf in WebAssembly, verglichen mit den nativen Hashes (GNAT 12.3 / 14). Noch kein Cockpit (M5).",
-      match: "Hashes gleich",
-      mismatch: "Hashes verschieden",
-      running: "Läuft...",
+      title: "UFO-Flugsim — Desktop-Cockpit",
+      auto: "Auto",
+      flightTest: "Flugtest",
+      map: "Karte",
+      hold: "Halten",
+      pause: "Pause (P)",
+      paused: "Pausiert (P)",
+      musicOn: "Musik an (M)",
+      musicOff: "Musik aus (M)",
       soundOff: "Ton aus",
       soundOn: "Ton an",
       debug: "Debug (F9)",
-      rerun: "Festen Flug wiederholen",
-      runAll: "Alle 4 goldenen Läufe prüfen",
-      thRun: "Lauf",
-      thTick: "Tick",
-      thNative: "Nativer Hash",
-      thWasm: "WASM-Hash",
-      thStatus: "Status",
-      ok: "GLEICH",
-      fail: "ABWEICHUNG",
-      dbgTitle: "Debug-Bericht (F9)",
-      dbgExpected: "Was hast du erwartet? (Pflichtfeld für manuellen Bericht)",
-      dbgNeedExpected: "Bitte kurz eintragen, was du erwartet hast.",
-      dlJson: "JSON speichern",
-      dlMd: "Markdown speichern",
+      controls: "W/A/S/D Flug | R/F hoch/runter | Maus/Pfeile Gier/Nick | Q/E Roll | X Drehung | Rad/Z/C Schub | Leertaste Halten | M Musik | P Pause | F9 Bericht",
+      webglMissing: "WebGL2 wird fuer die Aussenansicht benoetigt und ist in diesem Browser nicht verfuegbar. Es gibt keinen Ersatz-Renderer.",
+      mapTitle: "Seekarte — Ziel fuer Auto setzen",
+      mapNote: "Klicke auf das offene Meer, um ein Ziel relativ zum Schiff zu setzen (Bereich +-20 km). Keine fremden Kartendaten.",
+      destKind: "Zielart:",
+      optAir: "In der Luft",
+      optSurface: "Auf der Meeresoberflaeche (Landung)",
+      destAlt: "Hoehe (m):",
+      engageAuto: "Auto starten",
+      close: "Schliessen",
+      dbgTitle: "Fehlerbericht (F9)",
+      dbgExpected: "Was hast du erwartet? (Pflicht fuer manuellen Bericht)",
+      dbgNeedExpected: "Bitte gib zuerst an, was du erwartet hast.",
+      dlJson: "JSON laden",
+      dlMd: "Markdown laden",
       copyJson: "JSON kopieren",
-      close: "Schließen",
-      copied: "Kopiert",
+      copied: "JSON kopiert.",
+      pointerHint: "Klick ins Fenster fuer Maussteuerung (Esc loest)"
     },
     "es": {
-      title: "Simulador OVNI — Verificación WASM M4",
-      subtitle: "Vuelo fijo en WebAssembly comparado con los hashes nativos (GNAT 12.3 / 14). Sin cabina todavía (M5).",
-      match: "Hashes iguales",
-      mismatch: "Hashes distintos",
-      running: "Ejecutando...",
-      soundOff: "Sonido apagado",
-      soundOn: "Sonido activado",
-      debug: "Debug (F9)",
-      rerun: "Repetir vuelo fijo",
-      runAll: "Ejecutar las 4 pruebas",
-      thRun: "Prueba",
-      thTick: "Tick",
-      thNative: "Hash nativo",
-      thWasm: "Hash WASM",
-      thStatus: "Estado",
-      ok: "IGUAL",
-      fail: "DISTINTO",
-      dbgTitle: "Informe Debug (F9)",
-      dbgExpected: "¿Qué esperabas? (obligatorio para informe manual)",
-      dbgNeedExpected: "Escribe qué esperabas antes de exportar.",
+      title: "Simulador OVNI — Cabina de escritorio",
+      auto: "Auto",
+      flightTest: "Prueba de vuelo",
+      map: "Mapa",
+      hold: "Mantener",
+      pause: "Pausa (P)",
+      paused: "En pausa (P)",
+      musicOn: "Musica si (M)",
+      musicOff: "Musica no (M)",
+      soundOff: "Sin sonido",
+      soundOn: "Sonido activo",
+      debug: "Depurar (F9)",
+      controls: "W/A/S/D mover | R/F subir/bajar | Raton/Flechas guinada/cabeceo | Q/E alabeo | X giro | Rueda/Z/C empuje | Espacio mantener | M musica | P pausa | F9 informe",
+      webglMissing: "WebGL2 es necesario para dibujar la vista exterior y no esta disponible en este navegador. No hay renderizador alternativo.",
+      mapTitle: "Mapa de mar abierto — Destino Auto",
+      mapNote: "Haz clic en el mar abierto para fijar un destino respecto a la nave (rango +-20 km). Sin datos cartograficos de terceros.",
+      destKind: "Destino:",
+      optAir: "En el aire",
+      optSurface: "En la superficie del mar (Aterrizaje)",
+      destAlt: "Altitud (m):",
+      engageAuto: "Activar Auto",
+      close: "Cerrar",
+      dbgTitle: "Informe de depuracion (F9)",
+      dbgExpected: "Que esperabas? (obligatorio para informe manual)",
+      dbgNeedExpected: "Indica que esperabas antes de exportar.",
       dlJson: "Descargar JSON",
       dlMd: "Descargar Markdown",
       copyJson: "Copiar JSON",
-      close: "Cerrar",
-      copied: "Copiado",
+      copied: "JSON copiado.",
+      pointerHint: "Haz clic en la vista para mirar con raton (Esc libera)"
     },
     "fr": {
-      title: "Simulateur OVNI — Vérification WASM M4",
-      subtitle: "Vol fixe en WebAssembly comparé aux empreintes natives (GNAT 12.3 / 14). Pas encore de cockpit (M5).",
-      match: "Empreintes identiques",
-      mismatch: "Empreintes différentes",
-      running: "En cours...",
-      soundOff: "Son coupé",
-      soundOn: "Son activé",
-      debug: "Debug (F9)",
-      rerun: "Relancer le vol fixe",
-      runAll: "Lancer les 4 vols de référence",
-      thRun: "Vol",
-      thTick: "Tick",
-      thNative: "Empreinte native",
-      thWasm: "Empreinte WASM",
-      thStatus: "État",
-      ok: "IDENTIQUE",
-      fail: "DIFFÉRENT",
-      dbgTitle: "Rapport Debug (F9)",
-      dbgExpected: "Qu'attendiez-vous ? (obligatoire pour un rapport manuel)",
-      dbgNeedExpected: "Indiquez ce que vous attendiez avant d'exporter.",
-      dlJson: "Télécharger JSON",
-      dlMd: "Télécharger Markdown",
-      copyJson: "Copier JSON",
+      title: "Simu OVNI — Cockpit bureau",
+      auto: "Auto",
+      flightTest: "Essai en vol",
+      map: "Carte",
+      hold: "Maintien",
+      pause: "Pause (P)",
+      paused: "En pause (P)",
+      musicOn: "Musique oui (M)",
+      musicOff: "Musique non (M)",
+      soundOff: "Son coupe",
+      soundOn: "Son actif",
+      debug: "Debogage (F9)",
+      controls: "W/A/S/D deplacer | R/F haut/bas | Souris/Fleches lacet/tangage | Q/E roulis | X rotation | Molette/Z/C poussee | Espace maintien | M musique | P pause | F9 rapport",
+      webglMissing: "WebGL2 est requis pour la vue exterieure et n'est pas disponible dans ce navigateur. Aucun moteur de secours n'est utilise.",
+      mapTitle: "Carte marine — Destination Auto",
+      mapNote: "Cliquez sur la haute mer pour definir une destination relative au vaisseau (portee +-20 km). Aucune donnee cartographique tierce.",
+      destKind: "Destination :",
+      optAir: "En vol",
+      optSurface: "En surface (Atterrissage)",
+      destAlt: "Altitude (m) :",
+      engageAuto: "Activer Auto",
       close: "Fermer",
-      copied: "Copié",
-    },
+      dbgTitle: "Rapport de debogage (F9)",
+      dbgExpected: "Qu'attendiez-vous ? (requis pour un rapport manuel)",
+      dbgNeedExpected: "Veuillez indiquer ce que vous attendiez avant d'exporter.",
+      dlJson: "Telecharger JSON",
+      dlMd: "Telecharger Markdown",
+      copyJson: "Copier JSON",
+      copied: "JSON copie.",
+      pointerHint: "Cliquez dans la vue pour la souris (Echap libere)"
+    }
   };
 
+  // Kernel constants (matching Ufo_Kern / Ufo_Kern.Motion / Ufo_Kern.Cockpit).
+  const STD_MAX_SPEED = 4687500;       // um/tick (300 m/s)
+  const STD_TURN_MAX  = 33554432;      // 2**25 Q30 rad/tick (2 rad/s)
+  const Q_ONE         = 1073741824;    // 2**30
+  const CMD_SET_TRANSLATION = 1;
+  const CMD_SET_ROTATION    = 2;
+  const CMD_HOLD_STATION    = 3;
+  const CMD_SET_DESTINATION = 5;
+  const CMD_TOGGLE_AUTO     = 6;
+  const CMD_TOGGLE_TEST     = 7;
+
+  const EVT_NONE = 0, EVT_HOLD = 1, EVT_AUTO_ON = 2, EVT_AUTO_OFF = 3,
+        EVT_TEST_ON = 4, EVT_TEST_OFF = 5, EVT_SEA_CONTACT = 6,
+        EVT_TOP_CONTACT = 7, EVT_DESTROYED = 8, EVT_COMP_CTRL = 9,
+        EVT_NO_DEST = 10, EVT_DEST_SET = 11, EVT_SPIN_ON = 12,
+        EVT_SPIN_OFF = 13, EVT_PAUSED = 14;
+
+  // Palette for Ada draw-list Color_Id (0 .. 11).
+  const PALETTE = [
+    "rgba(10, 17, 26, 0.84)", // 0 Col_Panel_Bg
+    "#0d141f",                // 1 Col_Frame
+    "#2c4159",                // 2 Col_Border
+    "#38bdf8",                // 3 Col_Hud
+    "#1e6b8f",                // 4 Col_Hud_Dim
+    "#f59e0b",                // 5 Col_Accent
+    "#2ecc71",                // 6 Col_Ok
+    "#f97316",                // 7 Col_Warn
+    "#ef4444",                // 8 Col_Alert
+    "#eef6ff",                // 9 Col_Text
+    "#8ea1b8",                // 10 Col_Muted
+    "#64748b"                 // 11 Col_Sky_Ref
+  ];
+
+  // State
   let lang = "en-GB";
-  let soundOff = false;
-  let audioCtx = null;
+  let soundOff = true;      // D-025: Sound off toggle
+  let musicMuted = false;   // M key: separate music mute
   let paused = false;
-  let wasmEx = null;
-  let wasmBytesLen = 0;
-  let lastRows = [];
-  let lastHash = "";
+  let throttlePct = 50;     // 5 .. 100
+  let spinOn = false;
+  let lastEventCode = EVT_NONE;
+  let lastEventVal = 0;
+  let lastTrap = null;
+  let wasm = null;
+  let wasmMem = null;
+  let audioCtx = null;
+  let beatIndex = 0;
+  let lastBeatMs = 0;
+  let lastFrameMs = 0;
+  let tickAccMs = 0;
+  let gl = null;
+  let glProg = null;
+  let glUniforms = null;
+  let worldSeed = 20261218;
+
+  const keys = new Set();
+  let mouseYawAcc = 0;
+  let mousePitchAcc = 0;
+  let dragging = false;
+  let lastDragX = 0;
+  let lastDragY = 0;
+  let lastSentTrans = [0, 0, 0];
+  let lastSentRot = [0, 0, 0];
   const actionLog = [];
-  const eventItems = [];
-  let droppedEvents = 0;
-  const errors = [];
-  const MAX_LOG = 200;
 
-  function logAction(name, detail) {
-    actionLog.push({ at: new Date().toISOString(), action: name, detail: detail || null });
-    if (actionLog.length > MAX_LOG) actionLog.shift();
+  function logAction(kind, detail) {
+    actionLog.push({ at: new Date().toISOString(), kind, detail });
+    if (actionLog.length > 80) actionLog.shift();
   }
 
-  function recordEvent(ev) {
-    if (eventItems.length >= MAX_LOG) {
-      droppedEvents++;
-      eventItems.shift();
-    }
-    eventItems.push(ev);
+  function splitI64(n) {
+    const bi = BigInt(Math.trunc(n));
+    const u = BigInt.asUintN(64, bi);
+    return [Number(u & 0xFFFFFFFFn), Number((u >> 32n) & 0xFFFFFFFFn)];
   }
 
-  function playBlip(ok) {
-    if (soundOff) return;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = ok ? 520 : 220;
-      gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.08);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.09);
-    } catch (_) {
-      // AudioContext may be blocked before user gesture.
-    }
+  function joinI64Number(lo, hi) {
+    const u = (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0);
+    const s = BigInt.asIntN(64, u);
+    return Number(s);
   }
 
-  function split64(v) {
-    const u = BigInt.asUintN(64, BigInt(v));
-    return [Number(u & 0xffffffffn) | 0, Number((u >> 32n) & 0xffffffffn) | 0];
-  }
-
-  function joinU64(lo, hi) {
-    return (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0);
-  }
-
-  function hex16(u64) {
-    return u64.toString(16).padStart(16, "0");
-  }
-
-  function decodeBase64(b64) {
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  }
-
-  function readCString(mem, ptr) {
-    if (!mem || !ptr) return "";
-    const u8 = new Uint8Array(mem.buffer);
-    let end = ptr;
-    while (end < u8.length && u8[end] !== 0 && end - ptr < 512) end++;
-    return new TextDecoder("utf-8").decode(u8.subarray(ptr, end));
+  function hashHex(lo, hi) {
+    return (hi >>> 0).toString(16).padStart(8, "0") + (lo >>> 0).toString(16).padStart(8, "0");
   }
 
   function showError(msg) {
     const el = document.getElementById("err-banner");
-    el.style.display = "block";
     el.textContent = msg;
+    el.style.display = "block";
+    logAction("error", msg);
   }
 
-  const GOLDEN = {
-    flight: {
-      seed: 42n,
-      slots: [1, 1, 0, 1, 0, 2],
-      cmds: [
-        [0, 1, 1, 50000, 0, 1000, 0],
-        [0, 2, 2, 0, 0, 30000, 0],
-        [5, 1, 2, 1000, 2000, 3000, 0],
-        [9, 3, 1, 5, 5, 5, 0],
-        [20, 1, 7, 0, 0, 0, 0],
-        [40, 2, 4, 2, 0, 0, 0],
-        [60, 1, 7, 0, 0, 0, 0],
-        [61, 1, 5, 1000000, 2000000, 0, 1],
-        [62, 1, 6, 0, 0, 0, 0],
-        [63, 1, 1, 1, 1, 1, 0],
-        [100, 1, 6, 0, 0, 0, 0],
-        [101, 1, 1, -70000, 20000, 0, 0],
-        [150, 4, 7, 0, 0, 0, 0],
-        [151, 2, 4, 1, 0, 0, 0],
-        [152, 2, 1, 0, 9000, 0, 0],
-        [200, 4, 7, 0, 0, 0, 0],
-        [250, 1, 3, 0, 0, 0, 0],
-        [260, 9, 0, 0, 0, 0, 0],
-      ],
-      checks: [
-        [150, "ec505b2f976fe2e5"],
-        [300, "a698c6b0f84a4028"],
-      ],
-    },
-    autoland: {
-      seed: 7n,
-      slots: [1, 0, 0, 0, 0, 0],
-      cmds: [
-        [0, 1, 5, 800000000, -300000000, 0, 1],
-        [0, 1, 6, 0, 0, 0, 0],
-      ],
-      checks: [
-        [2000, "79f11cd9248a9ef2"],
-        [6000, "7e8dcf4a275099f8"],
-      ],
-    },
-    flighttest: {
-      seed: 2026n,
-      slots: [1, 1, 0, 0, 0, 0],
-      cmds: [
-        [0, 1, 8, 1, 0, 0, 0],
-        [1, 1, 7, 0, 0, 0, 0],
-        [30, 2, 7, 0, 0, 0, 0],
-        [2800, 2, 7, 0, 0, 0, 0],
-      ],
-      checks: [
-        [1500, "d9ec17264b77e4cf"],
-        [3000, "af4db8bfea557a23"],
-      ],
-    },
-    formation: {
-      seed: 11n,
-      slots: [1, 1, 1, 2, 2, 0],
-      cmds: [
-        [0, 2, 10, 1, 2, 0, 60000000],
-        [0, 3, 10, 1, 3, 0, 60000000],
-        [0, 4, 10, 1, 4, 0, 60000000],
-        [0, 4, 11, 2, 0, 0, 0],
-        [0, 5, 11, 1, 0, 0, 0],
-        [1, 1, 5, 30000000000, 5000000000, 900000000, 0],
-        [1, 1, 6, 0, 0, 0, 0],
-        [1, 2, 6, 0, 0, 0, 0],
-        [1, 3, 6, 0, 0, 0, 0],
-        [10, 1, 12, 1, 20000000000, 0, 0],
-        [20, 2, 13, 1, 1, 0, 0],
-        [30, 5, 13, 0, 2, 0, 0],
-      ],
-      checks: [
-        [1000, "79a9c76e9b2c1b56"],
-        [2500, "d938a22fa4387cd4"],
-      ],
-    },
-  };
-
-  function runScenario(name) {
-    const sc = GOLDEN[name];
-    const [slo, shi] = split64(sc.seed);
-    const rc = wasmEx.ufo_init(slo, shi, ...sc.slots);
-    if (rc !== 0) throw new Error("ufo_init failed: " + rc);
-    const byTick = new Map();
-    for (const c of sc.cmds) {
-      if (!byTick.has(c[0])) byTick.set(c[0], []);
-      byTick.get(c[0]).push(c);
+  // =========================================================================
+  // Audio: 120 BPM single dry triangle blip per beat from Ada ufo_music_freq
+  // =========================================================================
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
     }
-    const rows = [];
-    let t = 0;
-    for (const [target, expected] of sc.checks) {
-      while (t < target) {
-        const list = byTick.get(t);
-        if (list) {
-          for (const c of list) {
-            const p1 = split64(c[3]);
-            const p2 = split64(c[4]);
-            const p3 = split64(c[5]);
-            const p4 = split64(c[6]);
-            wasmEx.ufo_push_cmd(c[1], c[2], p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1]);
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playBlip(freqHz, durSec, gainPeak) {
+    if (soundOff || !audioCtx || freqHz <= 0) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freqHz, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(gainPeak, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + durSec + 0.01);
+  }
+
+  function maybePlayMusicBeat(nowMs) {
+    if (!wasm || paused || soundOff || musicMuted || !audioCtx) return;
+    if (nowMs - lastBeatMs >= 500) {
+      lastBeatMs = nowMs;
+      const freq = wasm.ufo_music_freq(beatIndex >>> 0, Math.floor(beatIndex / 4294967296) >>> 0);
+      beatIndex += 1;
+      if (freq > 0) playBlip(freq, 0.075, 0.06);
+    }
+  }
+
+  // =========================================================================
+  // WebGL2 outside view: 2.5 m cube interior + front window + sea, sky, sun, clouds
+  // =========================================================================
+  const VS_SRC = `#version 300 es
+  const vec2 POS[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  out vec2 v_uv;
+  void main() {
+    vec2 p = POS[gl_VertexID];
+    v_uv = p * 0.5 + 0.5;
+    gl_Position = vec4(p, 0.0, 1.0);
+  }`;
+
+  const FS_SRC = `#version 300 es
+  precision highp float;
+  in vec2 v_uv;
+  out vec4 fragColor;
+
+  uniform vec3 u_pos;     // craft world pos in metres (x, y, z)
+  uniform vec4 u_quat;    // craft attitude quaternion (w, x, y, z)
+  uniform float u_time;   // simulation time in seconds
+  uniform vec2 u_res;     // canvas resolution
+
+  vec3 qrot(vec4 q, vec3 v) {
+    vec3 u = q.yzw;
+    vec3 t = 2.0 * cross(u, v);
+    return v + q.x * t + cross(u, t);
+  }
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  float fbm(vec2 p) {
+    float s = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      s += a * noise(p);
+      p = p * 2.03 + vec2(17.1, 31.7);
+      a *= 0.5;
+    }
+    return s;
+  }
+
+  // Procedural sea height & normal matching layered wave swells
+  float seaHeight(vec2 p, float t) {
+    float w1 = 0.60 * sin(dot(p, vec2(0.095, 0.042)) + t * 1.15);
+    float w2 = 0.30 * sin(dot(p, vec2(-0.18, 0.17)) + t * 1.85);
+    float w3 = 0.12 * sin(dot(p, vec2(0.55, -0.45)) + t * 2.95);
+    return w1 + w2 + w3;
+  }
+
+  vec3 seaNormal(vec2 p, float t) {
+    float e = 0.35;
+    float h0 = seaHeight(p, t);
+    float hx = seaHeight(p + vec2(e, 0.0), t);
+    float hy = seaHeight(p + vec2(0.0, e), t);
+    return normalize(vec3(h0 - hx, h0 - hy, e));
+  }
+
+  vec3 skyColor(vec3 rd, vec3 sunDir) {
+    float elev = clamp(rd.z, -0.2, 1.0);
+    vec3 zenith = vec3(0.06, 0.17, 0.38);
+    vec3 horizon = vec3(0.54, 0.72, 0.86);
+    vec3 col = mix(horizon, zenith, pow(clamp(elev, 0.0, 1.0), 0.55));
+    float s = max(dot(rd, sunDir), 0.0);
+    col += vec3(1.0, 0.82, 0.55) * pow(s, 14.0) * 0.32;
+    col += vec3(1.0, 0.96, 0.86) * smoothstep(0.9985, 0.9996, s) * 1.6;
+    return col;
+  }
+
+  void main() {
+    // NDC in [-1, 1] with aspect ratio; craft frame: +X forward, +Y left, +Z up.
+    vec2 ndc = v_uv * 2.0 - 1.0;
+    float aspect = u_res.x / max(u_res.y, 1.0);
+    // Eye inside the 2.5 m cube (2.3 m inside: [-1.15, 1.15]^3).
+    // Deck at z = -1.15, eye height 1.75 m above deck => z = +0.60 m.
+    vec3 eyeLocal = vec3(-0.15, 0.0, 0.60);
+    vec3 rdLocal = normalize(vec3(1.15, -ndc.x * aspect * 0.78, ndc.y * 0.78));
+
+    // Intersect ray with interior of 2.5 m cube (inner wall at +-1.15 m).
+    vec3 tPos = (vec3(1.15) - eyeLocal) / max(rdLocal, vec3(1e-6));
+    vec3 tNeg = (vec3(-1.15) - eyeLocal) / min(rdLocal, vec3(-1e-6));
+    vec3 tMax = vec3(
+      rdLocal.x > 0.0 ? tPos.x : tNeg.x,
+      rdLocal.y > 0.0 ? tPos.y : tNeg.y,
+      rdLocal.z > 0.0 ? tPos.z : tNeg.z
+    );
+    float tHit = min(tMax.x, min(tMax.y, tMax.z));
+    vec3 hit = eyeLocal + rdLocal * tHit;
+
+    // Front window opening on x = +1.15 face: y in [-0.96, 0.96], z in [-0.08, 1.04].
+    bool inWindow = (hit.x > 1.14) && (abs(hit.y) < 0.96) && (hit.z > -0.08) && (hit.z < 1.04);
+
+    if (!inWindow) {
+      // Shade interior cube wall with panel seams and soft cockpit lighting.
+      vec3 baseWall = vec3(0.06, 0.09, 0.13);
+      float seam = step(0.96, abs(fract(hit.y * 2.0) * 2.0 - 1.0)) +
+                   step(0.96, abs(fract(hit.z * 2.0) * 2.0 - 1.0)) +
+                   step(0.96, abs(fract(hit.x * 2.0) * 2.0 - 1.0));
+      vec3 col = baseWall + vec3(0.03, 0.05, 0.07) * clamp(hit.z + 0.5, 0.0, 1.0);
+      col = mix(col, vec3(0.14, 0.22, 0.30), clamp(seam, 0.0, 1.0) * 0.45);
+      // Subtle cyan bounce light near window rim.
+      float edgeDist = max(abs(hit.y) - 0.96, max(-0.08 - hit.z, hit.z - 1.04));
+      if (hit.x > 1.10) {
+        col += vec3(0.08, 0.22, 0.32) * exp(-max(edgeDist, 0.0) * 14.0);
+      }
+      fragColor = vec4(col, 1.0);
+      return;
+    }
+
+    // Outside view: rotate ray into world space (+X north/forward, +Y left, +Z up).
+    vec3 rd = normalize(qrot(u_quat, rdLocal));
+    vec3 sunDir = normalize(vec3(0.68, -0.35, 0.46));
+    vec3 col = skyColor(rd, sunDir);
+
+    // Cloud deck at Z = 2400 m (visible from below when alt < 2400, from above when alt > 2400).
+    float cloudZ = 2400.0;
+    float dzC = cloudZ - u_pos.z;
+    if (rd.z * dzC > 0.0005) {
+      float tC = dzC / rd.z;
+      if (tC > 0.0 && tC < 90000.0) {
+        vec2 cp = (u_pos.xy + rd.xy * tC) * 0.00028 + vec2(u_time * 0.006, 0.0);
+        float c = fbm(cp);
+        float density = smoothstep(0.46, 0.78, c);
+        float fade = exp(-tC * 0.000035);
+        vec3 cloudCol = mix(vec3(0.76, 0.82, 0.89), vec3(0.98, 0.96, 0.92), clamp(sunDir.z + 0.3, 0.0, 1.0));
+        col = mix(col, cloudCol, density * fade * 0.82);
+      }
+    }
+
+    // Ocean plane around Z = 0 when looking below horizon (or craft above sea).
+    if (rd.z < -0.0005 && u_pos.z > 0.5) {
+      float tSea = -u_pos.z / rd.z;
+      vec2 sp = u_pos.xy + rd.xy * tSea;
+      vec3 n = seaNormal(sp, u_time);
+      vec3 refl = reflect(rd, n);
+      vec3 reflCol = skyColor(vec3(refl.xy, max(refl.z, 0.02)), sunDir);
+      float fresnel = pow(1.0 - max(dot(-rd, n), 0.0), 4.0);
+      vec3 deepSea = vec3(0.02, 0.11, 0.21);
+      vec3 seaCol = mix(deepSea, reflCol, 0.22 + 0.68 * fresnel);
+      // Specular sun glint.
+      float spec = pow(max(dot(refl, sunDir), 0.0), 96.0);
+      seaCol += vec3(1.0, 0.92, 0.75) * spec * 1.1;
+      // Subtle foam crests on higher wave peaks.
+      float crest = smoothstep(0.72, 1.02, seaHeight(sp, u_time));
+      seaCol = mix(seaCol, vec3(0.75, 0.85, 0.92), crest * 0.35 * exp(-tSea * 0.0008));
+      // Horizon atmospheric haze.
+      float fog = 1.0 - exp(-tSea * 0.000045);
+      col = mix(seaCol, vec3(0.54, 0.72, 0.86), clamp(fog, 0.0, 1.0));
+    }
+
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  function initWebGL2() {
+    const canvas = document.getElementById("gl-canvas");
+    gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+    if (!gl) {
+      showError(I18N[lang].webglMissing);
+      return false;
+    }
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        const err = gl.getShaderInfoLog(sh) || "shader compile failed";
+        showError("WebGL2 shader error: " + err);
+        return null;
+      }
+      return sh;
+    }
+    const vs = compile(gl.VERTEX_SHADER, VS_SRC);
+    const fs = compile(gl.FRAGMENT_SHADER, FS_SRC);
+    if (!vs || !fs) return false;
+    glProg = gl.createProgram();
+    gl.attachShader(glProg, vs);
+    gl.attachShader(glProg, fs);
+    gl.linkProgram(glProg);
+    if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) {
+      showError("WebGL2 link error: " + (gl.getProgramInfoLog(glProg) || "link failed"));
+      return false;
+    }
+    glUniforms = {
+      pos: gl.getUniformLocation(glProg, "u_pos"),
+      quat: gl.getUniformLocation(glProg, "u_quat"),
+      time: gl.getUniformLocation(glProg, "u_time"),
+      res: gl.getUniformLocation(glProg, "u_res")
+    };
+    return true;
+  }
+
+  function renderWebGL2() {
+    if (!gl || !glProg || !wasm) return;
+    const canvas = document.getElementById("gl-canvas");
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(glProg);
+
+    const px = joinI64Number(wasm.ufo_craft_pos_lo(1, 0), wasm.ufo_craft_pos_hi(1, 0)) / 1e6;
+    const py = joinI64Number(wasm.ufo_craft_pos_lo(1, 1), wasm.ufo_craft_pos_hi(1, 1)) / 1e6;
+    const pz = joinI64Number(wasm.ufo_craft_pos_lo(1, 2), wasm.ufo_craft_pos_hi(1, 2)) / 1e6;
+    const qw = wasm.ufo_craft_att(1, 0) / Q_ONE;
+    const qx = wasm.ufo_craft_att(1, 1) / Q_ONE;
+    const qy = wasm.ufo_craft_att(1, 2) / Q_ONE;
+    const qz = wasm.ufo_craft_att(1, 3) / Q_ONE;
+    const tick = joinI64Number(wasm.ufo_tick_lo(), wasm.ufo_tick_hi());
+
+    gl.uniform3f(glUniforms.pos, px, py, pz);
+    gl.uniform4f(glUniforms.quat, qw, qx, qy, qz);
+    gl.uniform1f(glUniforms.time, tick / 64.0);
+    gl.uniform2f(glUniforms.res, canvas.width, canvas.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // =========================================================================
+  // 2D Cockpit Canvas: draws ONLY the Ada integer draw list (no fillText!)
+  // =========================================================================
+  function renderHud() {
+    if (!wasm || !wasmMem) return;
+    const canvas = document.getElementById("hud-canvas");
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const count = wasm.ufo_build_cockpit(1, throttlePct, spinOn ? 1 : 0, lastEventCode, lastEventVal);
+    if (count <= 0) return;
+
+    const addr = wasm.ufo_buf_addr() >>> 0;
+    const ops = new Int32Array(wasmMem.buffer, addr, count * 7);
+
+    ctx.scale(canvas.width / 1280, canvas.height / 720);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for (let i = 0; i < count; i++) {
+      const base = i * 7;
+      const kind = ops[base];
+      const a = ops[base + 1];
+      const b = ops[base + 2];
+      const c = ops[base + 3];
+      const d = ops[base + 4];
+      const e = ops[base + 5];
+      const f = ops[base + 6];
+
+      if (kind === 1) {
+        // Op_Rect: x, y, w, h, col, filled
+        const col = PALETTE[e] || PALETTE[9];
+        if (f !== 0) {
+          ctx.fillStyle = col;
+          ctx.fillRect(a, b, c, d);
+        } else {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(a + 0.5, b + 0.5, c, d);
+        }
+      } else if (kind === 2) {
+        // Op_Line: x1, y1, x2, y2, col, width
+        ctx.strokeStyle = PALETTE[e] || PALETTE[9];
+        ctx.lineWidth = Math.max(1, f);
+        ctx.beginPath();
+        ctx.moveTo(a + 0.5, b + 0.5);
+        ctx.lineTo(c + 0.5, d + 0.5);
+        ctx.stroke();
+      } else if (kind === 3) {
+        // Op_Arc: cx, cy, r, start_deg10, end_deg10, col
+        ctx.strokeStyle = PALETTE[f] || PALETTE[3];
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(a, b, c, (d * Math.PI) / 1800, (e * Math.PI) / 1800, false);
+        ctx.stroke();
+      } else if (kind === 4) {
+        // Op_Circle: cx, cy, r, col, filled, width
+        const col = PALETTE[d] || PALETTE[3];
+        ctx.beginPath();
+        ctx.arc(a, b, c, 0, Math.PI * 2, false);
+        if (e !== 0) {
+          ctx.fillStyle = col;
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = Math.max(1, f);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Kernel Command Dispatch & Event Polling
+  // =========================================================================
+  function pushCmd(slot, kind, p1 = 0, p2 = 0, p3 = 0, p4 = 0) {
+    if (!wasm) return -1;
+    const [p1l, p1h] = splitI64(p1);
+    const [p2l, p2h] = splitI64(p2);
+    const [p3l, p3h] = splitI64(p3);
+    const [p4l, p4h] = splitI64(p4);
+    return wasm.ufo_push_cmd(slot, kind, p1l, p1h, p2l, p2h, p3l, p3h, p4l, p4h);
+  }
+
+  function pollEvents() {
+    const n = wasm.ufo_event_count();
+    for (let i = 0; i < n; i++) {
+      const what = wasm.ufo_event_what(i);
+      const kind = wasm.ufo_event_kind(i);
+      const reason = wasm.ufo_event_reason(i);
+      const val = joinI64Number(wasm.ufo_event_value_lo(i), wasm.ufo_event_value_hi(i));
+      if (what === 1) {
+        lastEventCode = EVT_SEA_CONTACT;
+        lastEventVal = val;
+        playBlip(140, 0.12, 0.12);
+        logAction("event", "Surface_Contact damage=" + val);
+      } else if (what === 2) {
+        lastEventCode = EVT_TOP_CONTACT;
+        lastEventVal = 0;
+        logAction("event", "Top_Contact");
+      } else if (what === 3) {
+        lastEventCode = EVT_DESTROYED;
+        lastEventVal = 0;
+        playBlip(95, 0.25, 0.16);
+        logAction("event", "Craft_Destroyed");
+      } else if (what === 0) {
+        if (reason === 5) {
+          lastEventCode = EVT_COMP_CTRL;
+          lastEventVal = 0;
+        } else if (reason === 6) {
+          lastEventCode = EVT_NO_DEST;
+          lastEventVal = 0;
+        } else if (reason === 0) {
+          if (kind === CMD_HOLD_STATION) lastEventCode = EVT_HOLD;
+          else if (kind === CMD_SET_DESTINATION) lastEventCode = EVT_DEST_SET;
+          else if (kind === CMD_TOGGLE_AUTO) {
+            lastEventCode = wasm.ufo_craft_mode(1) === 1 ? EVT_AUTO_ON : EVT_AUTO_OFF;
+          } else if (kind === CMD_TOGGLE_TEST) {
+            lastEventCode = wasm.ufo_craft_mode(1) === 2 ? EVT_TEST_ON : EVT_TEST_OFF;
           }
         }
-        wasmEx.ufo_tick(1);
-        const ec = wasmEx.ufo_event_count();
-        for (let i = 0; i < ec; i++) {
-          recordEvent({
-            run: name,
-            tick: t + 1,
-            slot: wasmEx.ufo_event_slot(i),
-            what: wasmEx.ufo_event_what(i),
-            kind: wasmEx.ufo_event_kind(i),
-            reason: wasmEx.ufo_event_reason(i),
-          });
-        }
-        t++;
       }
-      const actual = hex16(joinU64(wasmEx.ufo_hash_lo(), wasmEx.ufo_hash_hi()));
-      lastHash = actual;
-      rows.push({ run: name, tick: target, expected, actual, ok: actual === expected });
     }
-    return rows;
   }
 
-  function render() {
-    const tr = I18N[lang];
-    document.documentElement.lang = lang;
-    document.getElementById("t-title").textContent = tr.title;
-    document.getElementById("t-subtitle").textContent = tr.subtitle;
-    document.getElementById("btn-sound").textContent = soundOff ? tr.soundOn : tr.soundOff;
-    document.getElementById("btn-sound").setAttribute("aria-pressed", String(soundOff));
-    document.getElementById("btn-debug").textContent = tr.debug;
-    document.getElementById("btn-rerun").textContent = tr.rerun;
-    document.getElementById("btn-all").textContent = tr.runAll;
-    document.getElementById("th-run").textContent = tr.thRun;
-    document.getElementById("th-tick").textContent = tr.thTick;
-    document.getElementById("th-native").textContent = tr.thNative;
-    document.getElementById("th-wasm").textContent = tr.thWasm;
-    document.getElementById("th-status").textContent = tr.thStatus;
-    document.getElementById("t-dbg-title").textContent = tr.dbgTitle;
-    document.getElementById("t-dbg-expected").textContent = tr.dbgExpected;
-    document.getElementById("btn-dl-json").textContent = tr.dlJson;
-    document.getElementById("btn-dl-md").textContent = tr.dlMd;
-    document.getElementById("btn-copy-json").textContent = tr.copyJson;
-    document.getElementById("btn-close-dbg").textContent = tr.close;
+  function applyManualInputForTick() {
+    const mode = wasm.ufo_craft_mode(1);
 
-    for (const b of document.querySelectorAll("button[data-lang]")) {
-      b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+    // Translation vector from W/A/S/D/R/F, scaled by throttlePct into STD_MAX_SPEED.
+    const sx = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
+    const sy = (keys.has("KeyA") ? 1 : 0) - (keys.has("KeyD") ? 1 : 0);
+    const sz = (keys.has("KeyR") ? 1 : 0) - (keys.has("KeyF") ? 1 : 0);
+    const transActive = (sx !== 0 || sy !== 0 || sz !== 0);
+
+    if (transActive) {
+      const len = Math.hypot(sx, sy, sz);
+      const scale = Math.floor((STD_MAX_SPEED * throttlePct) / 100);
+      // Scale by construction so |V| <= STD_MAX_SPEED strictly.
+      const vx = Math.trunc((sx / len) * (scale - 10));
+      const vy = Math.trunc((sy / len) * (scale - 10));
+      const vz = Math.trunc((sz / len) * (scale - 10));
+      if (mode === 0 || vx !== lastSentTrans[0] || vy !== lastSentTrans[1] || vz !== lastSentTrans[2]) {
+        pushCmd(1, CMD_SET_TRANSLATION, vx, vy, vz, 0);
+        lastSentTrans = [vx, vy, vz];
+      }
+    } else if (mode === 0 && (lastSentTrans[0] !== 0 || lastSentTrans[1] !== 0 || lastSentTrans[2] !== 0)) {
+      pushCmd(1, CMD_SET_TRANSLATION, 0, 0, 0, 0);
+      lastSentTrans = [0, 0, 0];
     }
 
-    const tbody = document.getElementById("results-body");
-    tbody.innerHTML = "";
-    const allOk = lastRows.length > 0 && lastRows.every((r) => r.ok);
-    const v = document.getElementById("verdict");
-    if (lastRows.length === 0) {
-      v.className = "verdict";
-      v.textContent = tr.running;
+    // Rotation rates from Q/E (roll), Arrow keys & mouse delta (yaw/pitch), and X (continuous spin).
+    const rollKey  = (keys.has("KeyE") ? 1 : 0) - (keys.has("KeyQ") ? 1 : 0);
+    const pitchKey = (keys.has("ArrowDown") ? 1 : 0) - (keys.has("ArrowUp") ? 1 : 0);
+    const yawKey   = (keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0);
+
+    const mouseYaw = Math.max(-1, Math.min(1, -mouseYawAcc * 0.015));
+    const mousePitch = Math.max(-1, Math.min(1, mousePitchAcc * 0.015));
+    mouseYawAcc *= 0.35;
+    mousePitchAcc *= 0.35;
+    if (Math.abs(mouseYawAcc) < 0.05) mouseYawAcc = 0;
+    if (Math.abs(mousePitchAcc) < 0.05) mousePitchAcc = 0;
+
+    const rx = Math.trunc(rollKey * (STD_TURN_MAX / 2));
+    const ry = Math.trunc(Math.max(-1, Math.min(1, pitchKey * 0.5 + mousePitch)) * STD_TURN_MAX);
+    const spinRate = spinOn ? Math.trunc(STD_TURN_MAX * 0.45) : 0;
+    const rawYaw = yawKey !== 0 || Math.abs(mouseYaw) > 0.01
+      ? Math.trunc(Math.max(-1, Math.min(1, yawKey * 0.5 + mouseYaw)) * STD_TURN_MAX)
+      : spinRate;
+    const rz = rawYaw;
+
+    const rotActive = (rx !== 0 || ry !== 0 || rz !== 0);
+    if (rotActive) {
+      if (mode === 0 || rx !== lastSentRot[0] || ry !== lastSentRot[1] || rz !== lastSentRot[2]) {
+        pushCmd(1, CMD_SET_ROTATION, rx, ry, rz, 0);
+        lastSentRot = [rx, ry, rz];
+      }
+    } else if (mode === 0 && (lastSentRot[0] !== 0 || lastSentRot[1] !== 0 || lastSentRot[2] !== 0)) {
+      pushCmd(1, CMD_SET_ROTATION, 0, 0, 0, 0);
+      lastSentRot = [0, 0, 0];
+    }
+  }
+
+  function updateToolbarState() {
+    if (!wasm) return;
+    const mode = wasm.ufo_craft_mode(1);
+    const btnAuto = document.getElementById("btn-auto");
+    const btnTest = document.getElementById("btn-test");
+    btnAuto.setAttribute("aria-pressed", mode === 1 ? "true" : "false");
+    btnAuto.classList.toggle("active-mode", mode === 1);
+    btnTest.setAttribute("aria-pressed", mode === 2 ? "true" : "false");
+    btnTest.classList.toggle("active-mode", mode === 2);
+
+    const t = I18N[lang];
+    document.getElementById("btn-pause").textContent = paused ? t.paused : t.pause;
+    document.getElementById("btn-pause").setAttribute("aria-pressed", paused ? "true" : "false");
+    document.getElementById("btn-music").textContent = musicMuted ? t.musicOff : t.musicOn;
+    document.getElementById("btn-music").setAttribute("aria-pressed", (!musicMuted).toString());
+    document.getElementById("btn-sound").textContent = soundOff ? t.soundOff : t.soundOn;
+    document.getElementById("btn-sound").setAttribute("aria-pressed", (!soundOff).toString());
+
+    const tick = joinI64Number(wasm.ufo_tick_lo(), wasm.ufo_tick_hi());
+    const h = hashHex(wasm.ufo_hash_lo(), wasm.ufo_hash_hi());
+    document.getElementById("status-line").textContent =
+      "T=" + tick + " | H=" + h.slice(0, 8) + " | " + t.pointerHint;
+  }
+
+  // =========================================================================
+  // Own Drawn Open-Sea Map View (no third-party map data)
+  // =========================================================================
+  const MAP_RANGE_M = 20000; // +-20 km
+
+  function drawMap() {
+    if (!wasm) return;
+    const c = document.getElementById("map-canvas");
+    const ctx = c.getContext("2d");
+    const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
+
+    ctx.fillStyle = "#061524";
+    ctx.fillRect(0, 0, w, h);
+
+    // Procedural grid every 5 km.
+    ctx.strokeStyle = "#16324d";
+    ctx.lineWidth = 1;
+    for (let k = -4; k <= 4; k++) {
+      const p = cx + (k * w) / 8;
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(w, p); ctx.stroke();
+    }
+    // Range rings (5, 10, 15, 20 km).
+    ctx.strokeStyle = "#1e4568";
+    for (let r = 1; r <= 4; r++) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, (r * w) / 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const px = joinI64Number(wasm.ufo_craft_pos_lo(1, 0), wasm.ufo_craft_pos_hi(1, 0)) / 1e6;
+    const py = joinI64Number(wasm.ufo_craft_pos_lo(1, 1), wasm.ufo_craft_pos_hi(1, 1)) / 1e6;
+
+    // Craft marker at center (+X up, +Y left).
+    ctx.fillStyle = "#2ecc71";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Current destination if set.
+    if (wasm.ufo_craft_has_dest(1) === 1) {
+      const dx = joinI64Number(wasm.ufo_craft_dest_lo(1, 0), wasm.ufo_craft_dest_hi(1, 0)) / 1e6 - px;
+      const dy = joinI64Number(wasm.ufo_craft_dest_lo(1, 1), wasm.ufo_craft_dest_hi(1, 1)) / 1e6 - py;
+      const dz = joinI64Number(wasm.ufo_craft_dest_lo(1, 2), wasm.ufo_craft_dest_hi(1, 2)) / 1e6;
+      const dk = wasm.ufo_craft_dest_kind(1);
+      // Map axes: screen X = -dy (right = -Y = East), screen Y = -dx (up = +X = North).
+      const mx = cx + (-dy / MAP_RANGE_M) * (w / 2);
+      const my = cy + (-dx / MAP_RANGE_M) * (h / 2);
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy); ctx.lineTo(mx, my);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(mx, my, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      document.getElementById("map-coords").textContent =
+        "DEST: dX=" + Math.round(dx) + " m, dY=" + Math.round(dy) + " m, Z=" + Math.round(dz) + " m (" + (dk === 1 ? "SURFACE" : "AIR") + ")";
     } else {
-      v.className = "verdict " + (allOk ? "ok" : "bad");
-      v.textContent = allOk ? tr.match : tr.mismatch;
-    }
-    for (const r of lastRows) {
-      const trEl = document.createElement("tr");
-      trEl.innerHTML =
-        "<td>" + r.run + "</td>" +
-        "<td>" + r.tick + "</td>" +
-        "<td>" + r.expected + "</td>" +
-        "<td>" + r.actual + "</td>" +
-        "<td class=\"" + (r.ok ? "ok-text" : "bad-text") + "\">" + (r.ok ? tr.ok : tr.fail) + "</td>";
-      tbody.appendChild(trEl);
-    }
-    if (wasmEx) {
-      document.getElementById("meta-line").textContent =
-        "ABI v" + wasmEx.ufo_abi_version() + " | WASM " + wasmBytesLen + " bytes | " + BUILD_STAMP;
+      document.getElementById("map-coords").textContent =
+        "POS: X=" + Math.round(px) + " m, Y=" + Math.round(py) + " m | NO DESTINATION";
     }
   }
 
-  function buildReport(expectedText) {
-    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById("map-canvas").addEventListener("click", (ev) => {
+    if (!wasm) return;
+    ensureAudio();
+    const c = ev.currentTarget;
+    const rect = c.getBoundingClientRect();
+    const u = ((ev.clientX - rect.left) / rect.width) * 2 - 1;  // -1..1 (right = -Y)
+    const v = ((ev.clientY - rect.top) / rect.height) * 2 - 1;  // -1..1 (down = -X)
+    const px = joinI64Number(wasm.ufo_craft_pos_lo(1, 0), wasm.ufo_craft_pos_hi(1, 0));
+    const py = joinI64Number(wasm.ufo_craft_pos_lo(1, 1), wasm.ufo_craft_pos_hi(1, 1));
+    const destKind = Number(document.getElementById("dest-kind").value);
+    const destAltM = destKind === 1 ? 0 : Number(document.getElementById("dest-alt").value);
+    const tx = Math.trunc(px + (-v * MAP_RANGE_M) * 1e6);
+    const ty = Math.trunc(py + (-u * MAP_RANGE_M) * 1e6);
+    const tz = Math.trunc(destAltM * 1e6);
+    pushCmd(1, CMD_SET_DESTINATION, tx, ty, tz, destKind);
+    wasm.ufo_tick(1);
+    pollEvents();
+    logAction("map", "Set_Destination kind=" + destKind + " alt=" + destAltM);
+    drawMap();
+    playBlip(440, 0.06, 0.05);
+  });
+
+  // =========================================================================
+  // Main Loop (64 Hz deterministic simulation, 120 BPM music, WebGL2 + 2D HUD)
+  // =========================================================================
+  function frame(nowMs) {
+    if (!lastFrameMs) lastFrameMs = nowMs;
+    const dt = Math.min(100, nowMs - lastFrameMs);
+    lastFrameMs = nowMs;
+
+    if (wasm && !paused) {
+      tickAccMs += dt;
+      const stepMs = 1000 / 64;
+      let steps = 0;
+      while (tickAccMs >= stepMs && steps < 4) {
+        applyManualInputForTick();
+        wasm.ufo_tick(1);
+        pollEvents();
+        tickAccMs -= stepMs;
+        steps++;
+      }
+      maybePlayMusicBeat(nowMs);
+    }
+
+    renderWebGL2();
+    renderHud();
+    updateToolbarState();
+    requestAnimationFrame(frame);
+  }
+
+  // =========================================================================
+  // Language & Debug Report (poncelet-report v1)
+  // =========================================================================
+  function applyLang(code) {
+    lang = I18N[code] ? code : "en-GB";
+    document.documentElement.lang = lang;
+    const t = I18N[lang];
+    document.getElementById("t-title").textContent = t.title;
+    document.getElementById("btn-auto").textContent = t.auto;
+    document.getElementById("btn-test").textContent = t.flightTest;
+    document.getElementById("btn-map").textContent = t.map;
+    document.getElementById("btn-hold").textContent = t.hold;
+    document.getElementById("btn-debug").textContent = t.debug;
+    document.getElementById("t-controls").textContent = t.controls;
+    document.getElementById("t-map-title").textContent = t.mapTitle;
+    document.getElementById("t-map-note").textContent = t.mapNote;
+    document.getElementById("t-dest-kind").textContent = t.destKind;
+    document.getElementById("opt-air").textContent = t.optAir;
+    document.getElementById("opt-surface").textContent = t.optSurface;
+    document.getElementById("t-dest-alt").textContent = t.destAlt;
+    document.getElementById("btn-map-auto").textContent = t.engageAuto;
+    document.getElementById("btn-map-close").textContent = t.close;
+    document.getElementById("t-dbg-title").textContent = t.dbgTitle;
+    document.getElementById("t-dbg-expected").textContent = t.dbgExpected;
+    document.getElementById("btn-dl-json").textContent = t.dlJson;
+    document.getElementById("btn-dl-md").textContent = t.dlMd;
+    document.getElementById("btn-copy-json").textContent = t.copyJson;
+    document.getElementById("btn-close-dbg").textContent = t.close;
+    document.querySelectorAll("button[data-lang]").forEach((b) => {
+      b.setAttribute("aria-pressed", b.dataset.lang === lang ? "true" : "false");
+    });
+    updateToolbarState();
+  }
+
+  function buildReport() {
     return {
       schema: "poncelet-report",
-      schema_version: 1,
+      version: 1,
+      app: "ufo-system-ada-spark",
       stamp: BUILD_STAMP,
-      seeds: {
-        world: "42",
-        runs: { flight: "42", autoland: "7", flighttest: "2026", formation: "11" },
-      },
-      test_key: "ufo-m4-" + (lastRows.length > 2 ? "all4" : "flight"),
-      expected: expectedText || "",
-      action_log: actionLog.slice(),
-      state_hash: lastHash,
-      events: {
-        items: eventItems.slice(),
-        dropped: droppedEvents,
-      },
-      errors: errors.slice(),
-      environment: {
-        userAgent: navigator.userAgent,
-        language: lang,
-        viewport: window.innerWidth + "x" + window.innerHeight,
-        reducedMotion: Boolean(reduced),
-        soundOff,
-        wasmBytes: wasmBytesLen,
-        abiVersion: wasmEx ? wasmEx.ufo_abi_version() : null,
-      },
-      custom: {
-        milestone: "M4",
-        allMatched: lastRows.length > 0 && lastRows.every((r) => r.ok),
-        goldenChecks: lastRows,
-      },
+      timestamp: new Date().toISOString(),
+      lang,
+      expected: document.getElementById("expected-input").value.trim(),
+      state: wasm ? {
+        seed: worldSeed,
+        tick: joinI64Number(wasm.ufo_tick_lo(), wasm.ufo_tick_hi()),
+        hash: hashHex(wasm.ufo_hash_lo(), wasm.ufo_hash_hi()),
+        mode: wasm.ufo_craft_mode(1),
+        phase: wasm.ufo_craft_phase(1),
+        hull: wasm.ufo_craft_hull(1),
+        throttlePct,
+        spinOn,
+        paused,
+        lastEventCode
+      } : null,
+      lastTrap,
+      actions: actionLog.slice(-40)
     };
   }
 
-  function reportToMarkdown(rep) {
-    const lines = [
-      "# UFO Flight Sim Debug Report",
-      "",
-      "- Schema: " + rep.schema + " v" + rep.schema_version,
-      "- BUILD: " + rep.stamp,
-      "- TEST KEY: " + rep.test_key,
-      "- State hash: " + rep.state_hash,
-      "- Expected: " + rep.expected,
-      "- Errors: " + rep.errors.length,
-      "- Events: " + rep.events.items.length + " (dropped: " + rep.events.dropped + ")",
-      "",
-      "## Golden Checks",
-    ];
-    for (const r of rep.custom.goldenChecks) {
-      lines.push("- " + r.run + " @ tick " + r.tick + ": native=" + r.expected + " wasm=" + r.actual + " (" + (r.ok ? "MATCH" : "DIFF") + ")");
-    }
-    return lines.join("\n") + "\n";
+  function reportToMarkdown(r) {
+    return [
+      "# Debug Report (" + r.schema + " v" + r.version + ")",
+      "- App: " + r.app,
+      "- Stamp: " + r.stamp,
+      "- Time: " + r.timestamp,
+      "- Expected: " + (r.expected || "(none)"),
+      "- State: " + JSON.stringify(r.state),
+      "- Last trap: " + (r.lastTrap || "none"),
+      "## Actions",
+      ...r.actions.map((a) => "- " + a.at + " [" + a.kind + "] " + a.detail)
+    ].join("\n");
   }
 
-  function downloadText(filename, text, mime) {
+  function openDebugDialog() {
+    document.getElementById("dbg-warn").style.display = "none";
+    document.getElementById("report-preview").textContent = JSON.stringify(buildReport(), null, 2);
+    document.getElementById("debug-dialog").showModal();
+  }
+
+  function downloadText(name, text, mime) {
     const blob = new Blob([text], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
+    a.download = name;
     a.click();
-    a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function openDebug() {
-    paused = true;
-    logAction("open_debug");
-    document.getElementById("dbg-warn").style.display = "none";
-    const dlg = document.getElementById("debug-dialog");
-    const exp = document.getElementById("expected-input").value.trim();
-    document.getElementById("report-preview").textContent = JSON.stringify(buildReport(exp), null, 2);
-    if (!dlg.open) dlg.showModal();
-  }
-
-  function runFixed(names, withSound) {
-    if (!wasmEx || paused) return;
-    logAction("run", names.join(","));
-    const rows = [];
-    for (const n of names) rows.push(...runScenario(n));
-    lastRows = rows;
-    render();
-    if (withSound) playBlip(rows.every((r) => r.ok));
-  }
-
-  document.querySelectorAll("button[data-lang]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      lang = btn.dataset.lang;
-      logAction("lang", lang);
-      render();
-      playBlip(true);
-    });
+  // =========================================================================
+  // Event Listeners (Keyboard, Mouse, Wheel, Toolbar)
+  // =========================================================================
+  window.addEventListener("keydown", (ev) => {
+    if (document.getElementById("debug-dialog").open && ev.key !== "Escape") return;
+    ensureAudio();
+    if (ev.key === "F9") {
+      ev.preventDefault();
+      openDebugDialog();
+      return;
+    }
+    if (ev.code === "Space") {
+      ev.preventDefault();
+      spinOn = false;
+      lastSentTrans = [0, 0, 0];
+      lastSentRot = [0, 0, 0];
+      pushCmd(1, CMD_HOLD_STATION);
+      logAction("input", "Hold_Station");
+      return;
+    }
+    if (ev.code === "KeyX") {
+      spinOn = !spinOn;
+      lastEventCode = spinOn ? EVT_SPIN_ON : EVT_SPIN_OFF;
+      logAction("input", "Spin=" + spinOn);
+      return;
+    }
+    if (ev.code === "KeyZ") {
+      throttlePct = Math.max(5, throttlePct - 5);
+      return;
+    }
+    if (ev.code === "KeyC") {
+      throttlePct = Math.min(100, throttlePct + 5);
+      return;
+    }
+    if (ev.code === "KeyM") {
+      musicMuted = !musicMuted;
+      logAction("audio", "musicMuted=" + musicMuted);
+      updateToolbarState();
+      return;
+    }
+    if (ev.code === "KeyP") {
+      paused = !paused;
+      if (paused) lastEventCode = EVT_PAUSED;
+      logAction("sim", "paused=" + paused);
+      updateToolbarState();
+      return;
+    }
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(ev.code)) {
+      ev.preventDefault();
+    }
+    keys.add(ev.code);
   });
 
+  window.addEventListener("keyup", (ev) => {
+    keys.delete(ev.code);
+  });
+
+  const hudCanvas = document.getElementById("hud-canvas");
+  hudCanvas.addEventListener("click", () => {
+    ensureAudio();
+    if (document.pointerLockElement !== hudCanvas && hudCanvas.requestPointerLock) {
+      try { hudCanvas.requestPointerLock(); } catch (_) {}
+    }
+  });
+  hudCanvas.addEventListener("mousedown", (ev) => {
+    ensureAudio();
+    dragging = true;
+    lastDragX = ev.clientX;
+    lastDragY = ev.clientY;
+  });
+  window.addEventListener("mouseup", () => { dragging = false; });
+  window.addEventListener("mousemove", (ev) => {
+    if (document.pointerLockElement === hudCanvas) {
+      mouseYawAcc += ev.movementX;
+      mousePitchAcc += ev.movementY;
+    } else if (dragging) {
+      mouseYawAcc += ev.clientX - lastDragX;
+      mousePitchAcc += ev.clientY - lastDragY;
+      lastDragX = ev.clientX;
+      lastDragY = ev.clientY;
+    }
+  });
+  hudCanvas.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const delta = ev.deltaY < 0 ? 5 : -5;
+    throttlePct = Math.max(5, Math.min(100, throttlePct + delta));
+  }, { passive: false });
+
+  document.getElementById("btn-auto").addEventListener("click", () => {
+    ensureAudio();
+    pushCmd(1, CMD_TOGGLE_AUTO);
+    logAction("mode", "Toggle_Auto");
+  });
+  document.getElementById("btn-test").addEventListener("click", () => {
+    ensureAudio();
+    pushCmd(1, CMD_TOGGLE_TEST);
+    logAction("mode", "Toggle_Flight_Test");
+  });
+  document.getElementById("btn-hold").addEventListener("click", () => {
+    ensureAudio();
+    spinOn = false;
+    pushCmd(1, CMD_HOLD_STATION);
+    logAction("mode", "Hold_Station");
+  });
+  document.getElementById("btn-map").addEventListener("click", () => {
+    ensureAudio();
+    drawMap();
+    document.getElementById("map-dialog").showModal();
+  });
+  document.getElementById("btn-map-auto").addEventListener("click", () => {
+    ensureAudio();
+    pushCmd(1, CMD_TOGGLE_AUTO);
+    document.getElementById("map-dialog").close();
+    logAction("map", "Engage Auto");
+  });
+  document.getElementById("btn-map-close").addEventListener("click", () => {
+    document.getElementById("map-dialog").close();
+  });
+  document.getElementById("btn-pause").addEventListener("click", () => {
+    paused = !paused;
+    if (paused) lastEventCode = EVT_PAUSED;
+    updateToolbarState();
+  });
+  document.getElementById("btn-music").addEventListener("click", () => {
+    ensureAudio();
+    musicMuted = !musicMuted;
+    if (!musicMuted && soundOff) soundOff = false;
+    updateToolbarState();
+  });
   document.getElementById("btn-sound").addEventListener("click", () => {
+    ensureAudio();
     soundOff = !soundOff;
-    logAction("sound_toggle", soundOff ? "off" : "on");
-    render();
-    if (!soundOff) playBlip(true);
+    if (!soundOff) playBlip(330, 0.06, 0.05);
+    updateToolbarState();
   });
-
-  document.getElementById("btn-debug").addEventListener("click", openDebug);
-  document.getElementById("btn-rerun").addEventListener("click", () => runFixed(["flight"], true));
-  document.getElementById("btn-all").addEventListener("click", () => runFixed(["flight", "autoland", "flighttest", "formation"], true));
-
+  document.querySelectorAll("button[data-lang]").forEach((b) => {
+    b.addEventListener("click", () => applyLang(b.dataset.lang));
+  });
+  document.getElementById("btn-debug").addEventListener("click", openDebugDialog);
+  document.getElementById("btn-close-dbg").addEventListener("click", () => {
+    document.getElementById("debug-dialog").close();
+  });
   document.getElementById("expected-input").addEventListener("input", () => {
-    const exp = document.getElementById("expected-input").value.trim();
-    document.getElementById("report-preview").textContent = JSON.stringify(buildReport(exp), null, 2);
+    document.getElementById("report-preview").textContent = JSON.stringify(buildReport(), null, 2);
   });
 
   function requireExpected() {
-    const exp = document.getElementById("expected-input").value.trim();
-    const warn = document.getElementById("dbg-warn");
-    if (!exp) {
-      warn.textContent = I18N[lang].dbgNeedExpected;
-      warn.style.display = "block";
-      return null;
+    const val = document.getElementById("expected-input").value.trim();
+    if (!val) {
+      const w = document.getElementById("dbg-warn");
+      w.textContent = I18N[lang].dbgNeedExpected;
+      w.style.display = "block";
+      return false;
     }
-    warn.style.display = "none";
-    return exp;
+    document.getElementById("dbg-warn").style.display = "none";
+    return true;
   }
-
   document.getElementById("btn-dl-json").addEventListener("click", () => {
-    const exp = requireExpected();
-    if (exp === null) return;
-    const rep = buildReport(exp);
-    downloadText("ufo-report.json", JSON.stringify(rep, null, 2), "application/json");
-    logAction("download_json");
+    if (!requireExpected()) return;
+    downloadText("ufo-debug-report.json", JSON.stringify(buildReport(), null, 2), "application/json");
   });
-
   document.getElementById("btn-dl-md").addEventListener("click", () => {
-    const exp = requireExpected();
-    if (exp === null) return;
-    const rep = buildReport(exp);
-    downloadText("ufo-report.md", reportToMarkdown(rep), "text/markdown");
-    logAction("download_md");
+    if (!requireExpected()) return;
+    downloadText("ufo-debug-report.md", reportToMarkdown(buildReport()), "text/markdown");
+  });
+  document.getElementById("btn-copy-json").addEventListener("click", () => {
+    if (!requireExpected()) return;
+    navigator.clipboard.writeText(JSON.stringify(buildReport(), null, 2)).then(() => {
+      const w = document.getElementById("dbg-warn");
+      w.className = "ok-text";
+      w.textContent = I18N[lang].copied;
+      w.style.display = "block";
+    }).catch(() => {});
   });
 
-  document.getElementById("btn-copy-json").addEventListener("click", async () => {
-    const exp = requireExpected();
-    if (exp === null) return;
-    const rep = buildReport(exp);
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(rep, null, 2));
-      document.getElementById("btn-copy-json").textContent = I18N[lang].copied;
-      setTimeout(() => render(), 1200);
-    } catch (_) {
-      downloadText("ufo-report.json", JSON.stringify(rep, null, 2), "application/json");
-    }
-    logAction("copy_json");
-  });
-
-  document.getElementById("btn-close-dbg").addEventListener("click", () => {
-    document.getElementById("debug-dialog").close();
-    paused = false;
-  });
-
-  document.getElementById("debug-dialog").addEventListener("close", () => {
-    paused = false;
-  });
-
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "F9") {
-      e.preventDefault();
-      openDebug();
-    }
-  });
-
-  window.addEventListener("error", (e) => {
-    errors.push({ message: String(e.message), file: e.filename || "", line: e.lineno || 0, at: new Date().toISOString() });
-    showError("JS error: " + e.message);
-  });
-
+  // =========================================================================
+  // Boot: load inlined WASM, init WebGL2 (no fallback), start simulation loop
+  // =========================================================================
   async function boot() {
-    logAction("launch", BUILD_STAMP);
-    render();
-    try {
-      const bytes = decodeBase64(WASM_BASE64);
-      wasmBytesLen = bytes.length;
-      let mem = null;
-      const { instance } = await WebAssembly.instantiate(bytes, {
-        env: {
-          ufo_js_trap(msgPtr, line) {
-            const file = readCString(mem, msgPtr);
-            errors.push({ message: "last-chance trap", file, line, at: new Date().toISOString() });
-            showError("WASM last-chance trap: " + file + ":" + line);
-            throw new Error("WASM trap: " + file + ":" + line);
-          },
-        },
-      });
-      wasmEx = instance.exports;
-      mem = wasmEx.memory;
-      runFixed(["flight"], false);
-    } catch (err) {
-      errors.push({ message: String(err), file: "", line: 0, at: new Date().toISOString() });
-      showError(String(err));
+    applyLang("en-GB");
+    if (!initWebGL2()) return;
+
+    const raw = atob(WASM_BASE64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+
+    const imports = {
+      env: {
+        ufo_js_trap(filePtr, line) {
+          let file = "unknown";
+          if (wasmMem && filePtr > 0) {
+            const u8 = new Uint8Array(wasmMem.buffer, filePtr, 128);
+            const end = u8.indexOf(0);
+            file = new TextDecoder("utf-8").decode(u8.subarray(0, end >= 0 ? end : 128));
+          }
+          lastTrap = file + ":" + line;
+          showError("Ada runtime trap: " + lastTrap);
+          throw new Error("ufo_js_trap: " + lastTrap);
+        }
+      }
+    };
+
+    const { instance } = await WebAssembly.instantiate(bytes, imports);
+    wasm = instance.exports;
+    wasmMem = wasm.memory;
+
+    const rc = wasm.ufo_init(worldSeed >>> 0, 0, 1, 0, 0, 0, 0, 0);
+    if (rc !== 0) {
+      showError("ufo_init failed: " + rc);
+      return;
     }
+    logAction("boot", "M5 desktop cockpit started, seed=" + worldSeed);
+    requestAnimationFrame(frame);
   }
 
-  boot();
+  boot().catch((e) => showError("Boot failed: " + String(e)));
 })();
 </script>
 </body>

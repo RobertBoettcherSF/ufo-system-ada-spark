@@ -69,7 +69,7 @@ const m = html.match(/const WASM_BASE64 = "([A-Za-z0-9+/=]+)";/);
 if (!m) { console.error("WASM_BASE64 not found in web/index.html"); process.exit(1); }
 const embedded = Buffer.from(m[1], "base64");
 if (!embedded.equals(wasm)) { console.error("embedded wasm differs from obj/wasm/ufo_sim.wasm"); process.exit(1); }
-for (const req of ["en-GB", "\"de\"", "\"es\"", "\"fr\"", "poncelet-report", "prefers-reduced-motion", "ufo_js_trap"]) {
+for (const req of ["en-GB", "\"de\"", "\"es\"", "\"fr\"", "poncelet-report", "prefers-reduced-motion", "ufo_js_trap", "webgl2", "ufo_build_cockpit", "ufo_music_freq"]) {
   if (!html.includes(req)) { console.error("missing required marker in web/index.html: " + req); process.exit(1); }
 }
 console.log("web page ok: stamp, 4 languages, F9 report, reduced motion, and embedded wasm verified");
