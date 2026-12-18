@@ -117,7 +117,7 @@ The first version of this repo (package Ufo_System, its terminal app and tests) 
 
 ## 4. Instruments and cues (all drawn from scratch)
 
-Primary flight: attitude horizon with pitch ladder; heading tape; flight-path marker versus nose cross; three-axis rotation (gimbal-style) angle display; ground speed, apparent airspeed and a wind arrow in knots; Mach number from an own simple sound-speed-versus-altitude rule; radar and barometric altitude with vertical speed; range and closure to the selected target or slot.
+Primary flight: attitude horizon with pitch ladder; heading tape; flight-path marker versus nose cross; three-axis rotation angle display; ground speed, apparent airspeed and a wind arrow in knots; Mach number from an own simple sound-speed-versus-altitude rule; radar and barometric altitude with vertical speed; range and closure to the selected target or slot.
 Propulsion and warp panel: mode selector; reactor energy bar with time-to-empty; bubble radius, wall thickness, dimension throttle; warp factor W on a logarithmic apparent-speed gauge; g00, g11, clock ratio and ship-versus-world time difference; effective mass; vacuum refractive index; bubble stability margin; hull hardening level; blueshift glow indicator.
 Craft health: hull integrity, core temperature, heat load, event line (own text in four languages).
 Sensor cues (optional, toggled): thermal polarity toggle (bright-hot or dark-hot rendering of the sensor view); scan reticle versus auto-track lock box; closure readout.
@@ -496,3 +496,11 @@ All 27 new contracts exist as planned (39 in total, 49 kernel tests). Difference
 - Crew load: the felt load (section 13.7) always shows the real load a human on board would feel. With the metric field off, the felt load equals the full rigid-craft load, so at 25 to 50 g the display shows far more than any human tolerance marker, and the record says so.
 - Effect of the metric field: the felt load may be lower only when the M6 field lowers the craft's effective (inertial) mass, and only through the documented model of section 2.4 (effective inertial mass = rest mass times g00, with g00 = 1/K). The reduction is computed from g00 and the coupling rule that M6 decides for 13.7 (does the field act on every piece of matter inside equally?). It is never a clamp, a cap on the display or a separate fudge factor. If M6 decides that a lower effective mass does not reduce the felt load, the profile still flies and the crew load shows the full value.
 - Test idea (written first and committed red, as for every contract): with the field off (K = 1 000 000 ppm), a flight-test manoeuvre in Witness_Extreme gives a felt load equal to the full rigid-craft load, sample by sample; with the field on, the felt load changes only through the effective-mass term derived from g00, and recomputing it from the recorded K reproduces it exactly. Selecting the profile while Auto or Flight_Test flies is refused like any Set_Performance.
+
+## 15. Planned missions from headquarters (not implemented; agreed as a plan entry by Robert, 2026-12-18)
+
+- Idea: headquarters gives the player tasks at strategic sites.
+- Task kinds: tasks to trigger a launch of nuclear missiles, tasks to prevent such a launch, and tasks to observe only.
+- Warhead state: whether a warhead is live or a dummy can remain unknown in the game. This is a game rule based on Robert's interpretation (docs/REFERENCES.md, section 9), not a sourced fact.
+- Sites: all sites are fictional. Real locations of nuclear weapons and names of bases do not go into this repository (Robert, 2026-12-18).
+- Status: plan entry only. Nothing of this is built. Building the missions is a separate milestone that needs Robert's Go.
