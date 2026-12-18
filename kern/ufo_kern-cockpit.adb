@@ -8,14 +8,87 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
 
    Empty_Op : constant Draw_Op := (0, 0, 0, 0, 0, 0, 0);
 
+   --  Fixed-capacity string buffer so Build_Cockpit never uses the secondary stack.
+   type Short_Text is record
+      Len  : Natural range 0 .. 32 := 0;
+      Data : String (1 .. 32) := [others => ' '];
+   end record;
+
+   procedure Put_Str (B : in out Short_Text; S : String) is
+   begin
+      for I in S'Range loop
+         if B.Len < 32 then
+            B.Len := B.Len + 1;
+            B.Data (B.Len) := S (I);
+         end if;
+      end loop;
+   end Put_Str;
+
+   procedure Put_Int (B : in out Short_Text; V : I64;
+                      Min_Digits : Positive := 1; Signed : Boolean := False) is
+      Tmp : String (1 .. 16) := [others => '0'];
+      Pos : Natural := Tmp'Last;
+      A   : I64 := abs V;
+      D   : Natural := 0;
+   begin
+      if A = 0 then
+         Tmp (Pos) := '0';
+         Pos := Pos - 1;
+         D := 1;
+      else
+         while A > 0 and then Pos > 2 loop
+            Tmp (Pos) := Character'Val (Character'Pos ('0') + Integer (A mod 10));
+            A := A / 10;
+            Pos := Pos - 1;
+            D := D + 1;
+         end loop;
+      end if;
+      while D < Min_Digits and then Pos > 2 loop
+         Tmp (Pos) := '0';
+         Pos := Pos - 1;
+         D := D + 1;
+      end loop;
+      if V < 0 then
+         Tmp (Pos) := '-';
+         Pos := Pos - 1;
+      elsif Signed then
+         Tmp (Pos) := '+';
+         Pos := Pos - 1;
+      end if;
+      Put_Str (B, Tmp (Pos + 1 .. Tmp'Last));
+   end Put_Int;
+
+   procedure Put_Dec1 (B : in out Short_Text; V : I64; Signed : Boolean := False) is
+      A     : constant I64 := abs V;
+      Whole : constant I64 := A / 10;
+      Frac  : constant I64 := A mod 10;
+   begin
+      if V < 0 then
+         Put_Str (B, "-");
+      elsif Signed then
+         Put_Str (B, "+");
+      end if;
+      Put_Int (B, Whole);
+      Put_Str (B, ".");
+      Put_Int (B, Frac);
+   end Put_Dec1;
+
+   procedure Put_Dec2 (B : in out Short_Text; V : I64) is
+      A     : constant I64 := abs V;
+      Whole : constant I64 := A / 100;
+      Frac  : constant I64 := A mod 100;
+   begin
+      Put_Int (B, Whole);
+      Put_Str (B, ".");
+      Put_Int (B, Frac, Min_Digits => 2);
+   end Put_Dec2;
+
    --  1 knot = 1852 m / 3600 s = 514_444.44 um/s = 8038.194 um/tick (at 64 Hz).
-   --  knots = round(|v| * 100 / 803_819)
    function Um_Tick_To_Knots (V : I64) return I64 is
    begin
       return (abs V * 100 + 401_909) / 803_819;
    end Um_Tick_To_Knots;
 
-   --  1 m/s = 1_000_000 / 64 = 15_625 um/tick.
    function Um_Tick_To_M_S (V : I64) return I64 is
    begin
       return V / 15_625;
@@ -26,9 +99,7 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
       return (V * 10) / 15_625;
    end Um_Tick_To_Dm_S;
 
-   --  Integer atan2 in tenths of a degree (-1800 .. 1800).
    function Atan_Octant_Deg10 (A, B : I64) return I64 is
-      --  0 <= A <= B, B > 0.
       T : constant I64 := (A * 1_024) / B;
    begin
       return (T * (450 + (156 * (1_024 - T)) / 1_024) + 512) / 1_024;
@@ -131,12 +202,12 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
       Air_M_S   : constant I64 := abs Um_Tick_To_M_S (Air_Um);
       Mach      : constant I64 := (Air_M_S * 100) / Sound_M_S;
 
-      Q_Inv : constant Quat := (W => C.Attitude.W, X => -C.Attitude.X,
-                                Y => -C.Attitude.Y, Z => -C.Attitude.Z);
-      VX    : I64 := C.Velocity.X;
-      VY    : I64 := C.Velocity.Y;
-      VZ    : I64 := C.Velocity.Z;
-      V_Crf : Speed_Vec;
+      Q_Inv  : constant Quat := (W => C.Attitude.W, X => -C.Attitude.X,
+                                 Y => -C.Attitude.Y, Z => -C.Attitude.Z);
+      VX     : I64 := C.Velocity.X;
+      VY     : I64 := C.Velocity.Y;
+      VZ     : I64 := C.Velocity.Z;
+      V_Crf  : Speed_Vec;
       Fpm_Ok : Boolean := False;
       Fpm_X  : I64 := 0;
       Fpm_Y  : I64 := 0;
@@ -172,7 +243,6 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
               Phase           => C.Phase);
    end Read_Telemetry;
 
-   --  Draw-list emit helpers.
    procedure Push (List : in out Draw_List; Op : Draw_Op) is
    begin
       if List.Count < Max_Draw_Ops then
@@ -228,94 +298,36 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
       end loop;
    end Text;
 
-   function Fmt_Int (V : I64; Min_Digits : Positive := 1; Signed : Boolean := False) return String is
-      Buf : String (1 .. 16) := [others => '0'];
-      Pos : Natural := Buf'Last;
-      A   : I64 := abs V;
-      D   : Natural := 0;
-   begin
-      if A = 0 then
-         Buf (Pos) := '0';
-         Pos := Pos - 1;
-         D := 1;
-      else
-         while A > 0 and then Pos > 2 loop
-            Buf (Pos) := Character'Val (Character'Pos ('0') + Integer (A mod 10));
-            A := A / 10;
-            Pos := Pos - 1;
-            D := D + 1;
-         end loop;
-      end if;
-      while D < Min_Digits and then Pos > 2 loop
-         Buf (Pos) := '0';
-         Pos := Pos - 1;
-         D := D + 1;
-      end loop;
-      if V < 0 then
-         Buf (Pos) := '-';
-         Pos := Pos - 1;
-      elsif Signed then
-         Buf (Pos) := '+';
-         Pos := Pos - 1;
-      end if;
-      return Buf (Pos + 1 .. Buf'Last);
-   end Fmt_Int;
-
-   function Fmt_Dec1 (V : I64; Signed : Boolean := False) return String is
-      A    : constant I64 := abs V;
-      Whole : constant I64 := A / 10;
-      Frac  : constant I64 := A mod 10;
-      Sign  : constant String :=
-        (if V < 0 then "-" elsif Signed then "+" else "");
-   begin
-      return Sign & Fmt_Int (Whole) & "." & Fmt_Int (Frac);
-   end Fmt_Dec1;
-
-   function Fmt_Dec2 (V : I64) return String is
-      A     : constant I64 := abs V;
-      Whole : constant I64 := A / 100;
-      Frac  : constant I64 := A mod 100;
-   begin
-      return Fmt_Int (Whole) & "." & Fmt_Int (Frac, Min_Digits => 2);
-   end Fmt_Dec2;
-
-   --  Draw an attitude dial (Section 11) with ring, ticks, needle, label and value.
    procedure Draw_Dial (List : in out Draw_List; CX, CY, R : I64;
-                        Label : String; Val_Text : String;
+                        Label : String; Val_Buf : Short_Text;
                         Needle_Deg10 : I64; Col : I64) is
       NX : constant I64 := CX + Floor_Div (Cos_Deg10 (Needle_Deg10 - 900) * (R - 8), Q_One);
       NY : constant I64 := CY + Floor_Div (Sin_Deg10 (Needle_Deg10 - 900) * (R - 8), Q_One);
    begin
       Circle (List, CX, CY, R, Col_Border, False, 2);
       Arc (List, CX, CY, R - 3, 0, 3_600, Col_Hud_Dim);
-      --  Four cardinal ticks (N, E, S, W).
       Line (List, CX, CY - R, CX, CY - R + 6, Col_Hud, 1);
       Line (List, CX + R, CY, CX + R - 6, CY, Col_Hud_Dim, 1);
       Line (List, CX, CY + R, CX, CY + R - 6, Col_Hud_Dim, 1);
       Line (List, CX - R, CY, CX - R + 6, CY, Col_Hud_Dim, 1);
-      --  Needle.
       Line (List, CX, CY, NX, NY, Col, 2);
       Circle (List, CX, CY, 3, Col, True, 1);
-      --  Label above and value below.
       Text (List, CX - I64 (Label'Length) * 6, CY - R - 18, Label, 2, Col_Muted, 1);
-      Text (List, CX - I64 (Val_Text'Length) * 6, CY + R + 8, Val_Text, 2, Col_Text, 1);
+      Text (List, CX - I64 (Val_Buf.Len) * 6, CY + R + 8,
+            Val_Buf.Data (1 .. Val_Buf.Len), 2, Col_Text, 1);
    end Draw_Dial;
 
-   --  Draw the cube interior frame & front window border.
    procedure Draw_Frame (List : in out Draw_List) is
    begin
-      --  Outer cube interior walls framing the front window (110..1170, 42..468).
       Rect (List, 0, 0, Canvas_W, 42, Col_Frame, True);
       Rect (List, 0, 42, 110, 426, Col_Frame, True);
       Rect (List, 1_170, 42, 110, 426, Col_Frame, True);
       Rect (List, 0, 468, Canvas_W, Canvas_H - 468, Col_Frame, True);
-      --  Window bezel & cube corner struts.
       Rect (List, 110, 42, 1_060, 426, Col_Border, False);
       Line (List, 0, 0, 110, 42, Col_Border, 2);
       Line (List, Canvas_W, 0, 1_170, 42, Col_Border, 2);
       Line (List, 0, 468, 110, 468, Col_Border, 2);
       Line (List, Canvas_W, 468, 1_170, 468, Col_Border, 2);
-      --  Window subtle inner corner brackets.
       Line (List, 116, 48, 148, 48, Col_Hud_Dim, 2);
       Line (List, 116, 48, 116, 80, Col_Hud_Dim, 2);
       Line (List, 1_164, 48, 1_132, 48, Col_Hud_Dim, 2);
@@ -326,15 +338,15 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
       Line (List, 1_164, 462, 1_164, 430, Col_Hud_Dim, 2);
    end Draw_Frame;
 
-   --  Draw HUD heading tape, artificial horizon, pitch ladder, nose cross, FPM.
    procedure Draw_Hud (List : in out Draw_List; T : Telemetry) is
-      CX : constant I64 := 640;
-      CY : constant I64 := 255;
+      CX      : constant I64 := 640;
+      CY      : constant I64 := 255;
       Hdg_Deg : constant I64 := T.Yaw_Deg10 / 10;
       Sin_R   : constant I64 := Sin_Deg10 (-T.Roll_Deg10);
       Cos_R   : constant I64 := Cos_Deg10 (-T.Roll_Deg10);
+      B       : Short_Text;
    begin
-      --  Heading tape (X: 440..840, Y: 54..82), 4 px per degree.
+      --  Heading tape (X: 440..840, Y: 52..84), 4 px per degree.
       Rect (List, 440, 52, 400, 32, Col_Panel_Bg, True);
       Line (List, 440, 84, 840, 84, Col_Hud, 1);
       for Off in -45 .. 45 loop
@@ -353,20 +365,22 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
                elsif Deg = 270 then
                   Text (List, X - 4, 57, "W", 2, Col_Accent, 1);
                elsif Deg mod 30 = 0 then
-                  Text (List, X - 10, 58, Fmt_Int (Deg / 10, Min_Digits => 2), 2, Col_Hud_Dim, 1);
+                  B.Len := 0;
+                  Put_Int (B, Deg / 10, Min_Digits => 2);
+                  Text (List, X - 10, 58, B.Data (1 .. B.Len), 2, Col_Hud_Dim, 1);
                end if;
             elsif Deg mod 5 = 0 then
                Line (List, X, 79, X, 84, Col_Hud_Dim, 1);
             end if;
          end;
       end loop;
-      --  Center heading lubber box.
       Rect (List, CX - 32, 86, 64, 20, Col_Panel_Bg, True);
       Rect (List, CX - 32, 86, 64, 20, Col_Hud, False);
-      Text (List, CX - 18, 90, Fmt_Int (Hdg_Deg, Min_Digits => 3), 2, Col_Text, 1);
+      B.Len := 0;
+      Put_Int (B, Hdg_Deg, Min_Digits => 3);
+      Text (List, CX - 18, 90, B.Data (1 .. B.Len), 2, Col_Text, 1);
 
       --  Artificial horizon and pitch ladder (-30 .. +30 deg every 10 deg).
-      --  4 px per degree of pitch.
       for Step in -3 .. 3 loop
          declare
             Mark_Deg10 : constant I64 := I64 (Step) * 100;
@@ -377,7 +391,6 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
             W          : constant I64 := (if Step = 0 then 2 else 1);
          begin
             if abs Dy_Local <= 135 then
-               --  Left rung (-Half_W .. -Gap) and right rung (Gap .. Half_W), rotated by -Roll.
                declare
                   LX1 : constant I64 := CX + Floor_Div ((-Half_W) * Cos_R - Dy_Local * Sin_R, Q_One);
                   LY1 : constant I64 := CY + Floor_Div ((-Half_W) * Sin_R + Dy_Local * Cos_R, Q_One);
@@ -391,7 +404,9 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
                   Line (List, LX1, LY1, LX2, LY2, Col, W);
                   Line (List, RX1, RY1, RX2, RY2, Col, W);
                   if Step /= 0 and then abs (RX2 - CX) < 220 and then RY2 > 105 and then RY2 < 430 then
-                     Text (List, RX2 + 6, RY2 - 5, Fmt_Int (I64 (Step) * 10, Signed => True), 2, Col_Hud_Dim, 1);
+                     B.Len := 0;
+                     Put_Int (B, I64 (Step) * 10, Signed => True);
+                     Text (List, RX2 + 6, RY2 - 5, B.Data (1 .. B.Len), 2, Col_Hud_Dim, 1);
                   end if;
                end;
             end if;
@@ -405,7 +420,7 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
       Line (List, CX, CY + 4, CX, CY + 10, Col_Accent, 2);
       Circle (List, CX, CY, 2, Col_Accent, True, 1);
 
-      --  Flight-path marker (circle + wings) when forward motion is valid.
+      --  Flight-path marker.
       if T.Fpm_Valid then
          declare
             FX : constant I64 := CX + (T.Fpm_X_Deg10 * 5) / 10;
@@ -425,54 +440,63 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
       --  Compact left & right HUD reference strips.
       Rect (List, 128, 224, 118, 62, Col_Panel_Bg, True);
       Rect (List, 128, 224, 118, 62, Col_Hud_Dim, False);
-      Text (List, 136, 232, "IAS " & Fmt_Int (T.Airspeed_Kt, Min_Digits => 3), 2, Col_Hud, 1);
-      Text (List, 136, 252, "GS  " & Fmt_Int (T.Ground_Speed_Kt, Min_Digits => 3), 2, Col_Text, 1);
-      Text (List, 136, 270, "M " & Fmt_Dec2 (T.Mach_100), 2, Col_Accent, 1);
+      B.Len := 0; Put_Str (B, "IAS "); Put_Int (B, T.Airspeed_Kt, Min_Digits => 3);
+      Text (List, 136, 232, B.Data (1 .. B.Len), 2, Col_Hud, 1);
+      B.Len := 0; Put_Str (B, "GS  "); Put_Int (B, T.Ground_Speed_Kt, Min_Digits => 3);
+      Text (List, 136, 252, B.Data (1 .. B.Len), 2, Col_Text, 1);
+      B.Len := 0; Put_Str (B, "M "); Put_Dec2 (B, T.Mach_100);
+      Text (List, 136, 270, B.Data (1 .. B.Len), 2, Col_Accent, 1);
 
       Rect (List, 1_034, 224, 118, 62, Col_Panel_Bg, True);
       Rect (List, 1_034, 224, 118, 62, Col_Hud_Dim, False);
-      Text (List, 1_042, 232, "RAD " & Fmt_Int (T.Radar_Alt_M), 2, Col_Hud, 1);
-      Text (List, 1_042, 252, "BAR " & Fmt_Int (T.Baro_Alt_M), 2, Col_Text, 1);
-      Text (List, 1_042, 270, "VS " & Fmt_Dec1 (T.VSpeed_Dm_S, Signed => True), 2, Col_Accent, 1);
+      B.Len := 0; Put_Str (B, "RAD "); Put_Int (B, T.Radar_Alt_M);
+      Text (List, 1_042, 232, B.Data (1 .. B.Len), 2, Col_Hud, 1);
+      B.Len := 0; Put_Str (B, "BAR "); Put_Int (B, T.Baro_Alt_M);
+      Text (List, 1_042, 252, B.Data (1 .. B.Len), 2, Col_Text, 1);
+      B.Len := 0; Put_Str (B, "VS "); Put_Dec1 (B, T.VSpeed_Dm_S, Signed => True);
+      Text (List, 1_042, 270, B.Data (1 .. B.Len), 2, Col_Accent, 1);
    end Draw_Hud;
 
-   function Event_Label (Code : I64; Val : I64) return String is
+   procedure Put_Event_Label (B : in out Short_Text; Code : I64; Val : I64) is
    begin
       case Code is
-         when Evt_Hold_Station     => return "HOLD STATION";
-         when Evt_Auto_On          => return "AUTO ENGAGED";
-         when Evt_Auto_Off         => return "MANUAL CONTROL";
-         when Evt_Flight_Test_On   => return "FLIGHT TEST ACTIVE";
-         when Evt_Flight_Test_Off  => return "FLIGHT TEST STOPPED";
-         when Evt_Surface_Contact  => return "SEA CONTACT -" & Fmt_Int (Val) & "%";
-         when Evt_Top_Contact      => return "SECTOR TOP CONTACT";
-         when Evt_Destroyed        => return "CRAFT DESTROYED";
-         when Evt_Computer_Control => return "COMPUTER HAS CONTROL";
-         when Evt_No_Destination   => return "NO DESTINATION SET";
-         when Evt_Destination_Set  => return "DESTINATION SET";
-         when Evt_Spin_On          => return "AXIAL SPIN ON";
-         when Evt_Spin_Off         => return "AXIAL SPIN OFF";
-         when Evt_Paused           => return "PAUSED";
-         when others               => return "NOMINAL";
+         when Evt_Hold_Station     => Put_Str (B, "HOLD STATION");
+         when Evt_Auto_On          => Put_Str (B, "AUTO ENGAGED");
+         when Evt_Auto_Off         => Put_Str (B, "MANUAL CONTROL");
+         when Evt_Flight_Test_On   => Put_Str (B, "FLIGHT TEST ACTIVE");
+         when Evt_Flight_Test_Off  => Put_Str (B, "FLIGHT TEST STOPPED");
+         when Evt_Surface_Contact  =>
+            Put_Str (B, "SEA CONTACT -");
+            Put_Int (B, Val);
+            Put_Str (B, "%");
+         when Evt_Top_Contact      => Put_Str (B, "SECTOR TOP CONTACT");
+         when Evt_Destroyed        => Put_Str (B, "CRAFT DESTROYED");
+         when Evt_Computer_Control => Put_Str (B, "COMPUTER HAS CONTROL");
+         when Evt_No_Destination   => Put_Str (B, "NO DESTINATION SET");
+         when Evt_Destination_Set  => Put_Str (B, "DESTINATION SET");
+         when Evt_Spin_On          => Put_Str (B, "AXIAL SPIN ON");
+         when Evt_Spin_Off         => Put_Str (B, "AXIAL SPIN OFF");
+         when Evt_Paused           => Put_Str (B, "PAUSED");
+         when others               => Put_Str (B, "NOMINAL");
       end case;
-   end Event_Label;
+   end Put_Event_Label;
 
-   function Mode_Label (M : Flight_Mode; P : Auto_Phase) return String is
+   procedure Put_Mode_Label (B : in out Short_Text; M : Flight_Mode; P : Auto_Phase) is
    begin
       case M is
-         when Manual => return "MODE: MANUAL";
-         when Flight_Test => return "MODE: FLIGHT TEST";
+         when Manual      => Put_Str (B, "MODE: MANUAL");
+         when Flight_Test => Put_Str (B, "MODE: FLIGHT TEST");
          when Auto =>
             case P is
-               when Idle     => return "AUTO: IDLE";
-               when Cruise   => return "AUTO: CRUISE";
-               when Approach => return "AUTO: APPROACH";
-               when Arrived  => return "AUTO: ARRIVED";
-               when Landing  => return "AUTO: LANDING";
-               when Landed   => return "AUTO: LANDED";
+               when Idle     => Put_Str (B, "AUTO: IDLE");
+               when Cruise   => Put_Str (B, "AUTO: CRUISE");
+               when Approach => Put_Str (B, "AUTO: APPROACH");
+               when Arrived  => Put_Str (B, "AUTO: ARRIVED");
+               when Landing  => Put_Str (B, "AUTO: LANDING");
+               when Landed   => Put_Str (B, "AUTO: LANDED");
             end case;
       end case;
-   end Mode_Label;
+   end Put_Mode_Label;
 
    procedure Build_Cockpit
      (W            : World;
@@ -483,28 +507,24 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
       Event_Val    : I64;
       List         : out Draw_List)
    is
-      T : constant Telemetry := Read_Telemetry (W, Slot);
+      T        : constant Telemetry := Read_Telemetry (W, Slot);
       Thr_Show : constant I64 :=
         (if Throttle_Pct < 0 then 0 elsif Throttle_Pct > 100 then 100 else Throttle_Pct);
+      B        : Short_Text;
    begin
       List := (Count => 0, Ops => [others => Empty_Op]);
 
       Draw_Frame (List);
       Draw_Hud (List, T);
 
-      --  ====================================================================
-      --  MODULE 1: Ground Speed & Apparent Airspeed Arc + Wind Arrow + Mach
-      --  X: 24 .. 296, Y: 478 .. 710
-      --  ====================================================================
+      --  MODULE 1: Speed & Wind
       Rect (List, 24, 478, 272, 232, Col_Panel_Bg, True);
       Rect (List, 24, 478, 272, 232, Col_Border, False);
       Text (List, 36, 488, "SPEED AND WIND", 2, Col_Hud, 1);
 
-      --  Airspeed & Ground Speed concentric arc gauge (Section 11).
       declare
          SCX : constant I64 := 106;
          SCY : constant I64 := 586;
-         --  Full arc sweep: 135 deg to 405 deg (270 deg = 600 kt scale).
          IAS_Sweep : constant I64 := (if T.Airspeed_Kt > 600 then 2_700 else (T.Airspeed_Kt * 2_700) / 600);
          GS_Sweep  : constant I64 := (if T.Ground_Speed_Kt > 600 then 2_700 else (T.Ground_Speed_Kt * 2_700) / 600);
       begin
@@ -516,11 +536,11 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
          if GS_Sweep > 0 then
             Arc (List, SCX, SCY, 52, 1_350, 1_350 + GS_Sweep, Col_Ok);
          end if;
-         Text (List, SCX - 24, SCY - 14, Fmt_Int (T.Ground_Speed_Kt, Min_Digits => 3), 2, Col_Ok, 1);
+         B.Len := 0; Put_Int (B, T.Ground_Speed_Kt, Min_Digits => 3);
+         Text (List, SCX - 24, SCY - 14, B.Data (1 .. B.Len), 2, Col_Ok, 1);
          Text (List, SCX - 18, SCY + 4, "KT", 2, Col_Muted, 1);
       end;
 
-      --  Wind arrow dial.
       declare
          WCX : constant I64 := 234;
          WCY : constant I64 := 566;
@@ -533,49 +553,41 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
       begin
          Circle (List, WCX, WCY, WR, Col_Border, False, 1);
          Line (List, WX1, WY1, WX2, WY2, Col_Accent, 2);
-         Circle (List, WX2, WCY + Floor_Div (Sin_Deg10 (WA) * (WR - 8), Q_One), 3, Col_Accent, True, 1);
+         Circle (List, WX2, WY2, 3, Col_Accent, True, 1);
          Text (List, WCX - 24, WCY - WR - 16, "WIND", 2, Col_Muted, 1);
-         Text (List, WCX - 30, WCY + WR + 8, Fmt_Int (T.Wind_Speed_Kt, Min_Digits => 3) & "KT", 2, Col_Accent, 1);
+         B.Len := 0; Put_Int (B, T.Wind_Speed_Kt, Min_Digits => 3); Put_Str (B, "KT");
+         Text (List, WCX - 30, WCY + WR + 8, B.Data (1 .. B.Len), 2, Col_Accent, 1);
       end;
 
-      --  Numeric speed & Mach strip.
-      Text (List, 36, 668, "GS " & Fmt_Int (T.Ground_Speed_Kt, Min_Digits => 3)
-                           & "  IAS " & Fmt_Int (T.Airspeed_Kt, Min_Digits => 3), 2, Col_Text, 1);
-      Text (List, 36, 688, "MACH " & Fmt_Dec2 (T.Mach_100), 2, Col_Hud, 1);
+      B.Len := 0;
+      Put_Str (B, "GS "); Put_Int (B, T.Ground_Speed_Kt, Min_Digits => 3);
+      Put_Str (B, "  IAS "); Put_Int (B, T.Airspeed_Kt, Min_Digits => 3);
+      Text (List, 36, 668, B.Data (1 .. B.Len), 2, Col_Text, 1);
+      B.Len := 0; Put_Str (B, "MACH "); Put_Dec2 (B, T.Mach_100);
+      Text (List, 36, 688, B.Data (1 .. B.Len), 2, Col_Hud, 1);
 
-      --  ====================================================================
-      --  MODULE 2: Three-Axis Rotation Angle Display (Section 11 attitude dials)
-      --  X: 306 .. 634, Y: 478 .. 710
-      --  ====================================================================
+      --  MODULE 2: Three-Axis Rotation Angle Display
       Rect (List, 306, 478, 328, 232, Col_Panel_Bg, True);
       Rect (List, 306, 478, 328, 232, Col_Border, False);
       Text (List, 318, 488, "ROTATION ANGLES", 2, Col_Hud, 1);
 
-      Draw_Dial (List, 364, 584, 38, "PITCH",
-                 Fmt_Int (T.Pitch_Deg10 / 10, Signed => True),
-                 T.Pitch_Deg10, Col_Hud);
-      Draw_Dial (List, 470, 584, 38, "ROLL",
-                 Fmt_Int (T.Roll_Deg10 / 10, Signed => True),
-                 T.Roll_Deg10, Col_Accent);
-      Draw_Dial (List, 576, 584, 38, "YAW",
-                 Fmt_Int (T.Yaw_Deg10 / 10, Min_Digits => 3),
-                 T.Yaw_Deg10, Col_Ok);
+      B.Len := 0; Put_Int (B, T.Pitch_Deg10 / 10, Signed => True);
+      Draw_Dial (List, 364, 584, 38, "PITCH", B, T.Pitch_Deg10, Col_Hud);
+      B.Len := 0; Put_Int (B, T.Roll_Deg10 / 10, Signed => True);
+      Draw_Dial (List, 470, 584, 38, "ROLL", B, T.Roll_Deg10, Col_Accent);
+      B.Len := 0; Put_Int (B, T.Yaw_Deg10 / 10, Min_Digits => 3);
+      Draw_Dial (List, 576, 584, 38, "YAW", B, T.Yaw_Deg10, Col_Ok);
 
-      --  Spin status indicator.
       Rect (List, 318, 672, 304, 26, (if Spin_On then Col_Accent else Col_Border), False);
       Text (List, 330, 679,
             (if Spin_On then "AXIAL SPIN: ON (X)" else "AXIAL SPIN: OFF (X)"),
             2, (if Spin_On then Col_Accent else Col_Muted), 1);
 
-      --  ====================================================================
       --  MODULE 3: Throttle Bar, Hull State, Flight Mode & Event Line
-      --  X: 644 .. 944, Y: 478 .. 710
-      --  ====================================================================
       Rect (List, 644, 478, 300, 232, Col_Panel_Bg, True);
       Rect (List, 644, 478, 300, 232, Col_Border, False);
       Text (List, 656, 488, "CRAFT AND MODE", 2, Col_Hud, 1);
 
-      --  Throttle vertical bar (Section 11 thrust bar).
       Rect (List, 660, 514, 28, 120, Col_Border, False);
       declare
          Fill_H : constant I64 := (Thr_Show * 116) / 100;
@@ -585,9 +597,9 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
          end if;
       end;
       Text (List, 654, 642, "THR", 2, Col_Muted, 1);
-      Text (List, 654, 658, Fmt_Int (Thr_Show) & "%", 2, Col_Text, 1);
+      B.Len := 0; Put_Int (B, Thr_Show); Put_Str (B, "%");
+      Text (List, 654, 658, B.Data (1 .. B.Len), 2, Col_Text, 1);
 
-      --  Hull state ring & bar.
       declare
          Hull_Col : constant I64 :=
            (if T.Hull_Pct = 0 then Col_Alert
@@ -601,18 +613,19 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
             Arc (List, 760, 558, 36, -900, -900 + Hull_Sweep, Hull_Col);
          end if;
          Text (List, 736, 546, "HULL", 2, Col_Muted, 1);
-         Text (List, 736, 562, Fmt_Int (I64 (T.Hull_Pct)) & "%", 2, Hull_Col, 1);
+         B.Len := 0; Put_Int (B, I64 (T.Hull_Pct)); Put_Str (B, "%");
+         Text (List, 736, 562, B.Data (1 .. B.Len), 2, Hull_Col, 1);
       end;
 
-      --  Mode & phase readout.
-      Text (List, 814, 526, Mode_Label (T.Mode, T.Phase), 2,
+      B.Len := 0; Put_Mode_Label (B, T.Mode, T.Phase);
+      Text (List, 814, 526, B.Data (1 .. B.Len), 2,
             (if T.Mode = Manual then Col_Ok else Col_Accent), 1);
-      Text (List, 814, 552, "TICK " & Fmt_Int (W.Tick), 2, Col_Muted, 1);
+      B.Len := 0; Put_Str (B, "TICK "); Put_Int (B, W.Tick);
+      Text (List, 814, 552, B.Data (1 .. B.Len), 2, Col_Muted, 1);
       if T.Hull_Pct = 0 then
          Text (List, 814, 578, "DESTROYED", 2, Col_Alert, 1);
       end if;
 
-      --  Event line box.
       declare
          Ev_Col : constant I64 :=
            (if Event_Code = Evt_Destroyed or else Event_Code = Evt_Surface_Contact then Col_Alert
@@ -621,18 +634,15 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
             else Col_Accent);
       begin
          Rect (List, 656, 676, 276, 24, Ev_Col, False);
-         Text (List, 664, 682, Event_Label (Event_Code, Event_Val), 2, Ev_Col, 1);
+         B.Len := 0; Put_Event_Label (B, Event_Code, Event_Val);
+         Text (List, 664, 682, B.Data (1 .. B.Len), 2, Ev_Col, 1);
       end;
 
-      --  ====================================================================
       --  MODULE 4: Radar & Barometric Altitude Tape + Vertical Speed
-      --  X: 954 .. 1256, Y: 478 .. 710
-      --  ====================================================================
       Rect (List, 954, 478, 302, 232, Col_Panel_Bg, True);
       Rect (List, 954, 478, 302, 232, Col_Border, False);
       Text (List, 966, 488, "ALTITUDE AND VS", 2, Col_Hud, 1);
 
-      --  Vertical altitude tape (Section 11 altitude bar), 0 .. 2000 m window around Baro_Alt_M.
       Rect (List, 968, 514, 48, 152, Col_Border, False);
       declare
          Mid_Y : constant I64 := 590;
@@ -648,15 +658,12 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
                end if;
             end;
          end loop;
-         --  Center altitude pointer.
          Line (List, 968, Mid_Y, 1_016, Mid_Y, Col_Hud, 2);
       end;
 
-      --  Vertical speed bipolar bar (X: 1030..1050, Y: 514..666, center Y=590).
       Rect (List, 1_030, 514, 20, 152, Col_Border, False);
       Line (List, 1_030, 590, 1_050, 590, Col_Hud_Dim, 1);
       declare
-         --  Scale: +/- 100 m/s (1000 dm/s) = 72 px.
          Raw_H : constant I64 := (T.VSpeed_Dm_S * 72) / 1_000;
          Bar_H : constant I64 :=
            (if Raw_H > 72 then 72 elsif Raw_H < -72 then -72 else Raw_H);
@@ -668,14 +675,16 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
          end if;
       end;
 
-      --  Numeric altitude & VSpeed readouts.
       Text (List, 1_064, 520, "RADAR ALT", 2, Col_Muted, 1);
-      Text (List, 1_064, 538, Fmt_Int (T.Radar_Alt_M) & " M", 2,
+      B.Len := 0; Put_Int (B, T.Radar_Alt_M); Put_Str (B, " M");
+      Text (List, 1_064, 538, B.Data (1 .. B.Len), 2,
             (if T.Radar_Alt_M < 25 then Col_Warn else Col_Hud), 1);
       Text (List, 1_064, 568, "BARO ALT", 2, Col_Muted, 1);
-      Text (List, 1_064, 586, Fmt_Int (T.Baro_Alt_M) & " M", 2, Col_Text, 1);
+      B.Len := 0; Put_Int (B, T.Baro_Alt_M); Put_Str (B, " M");
+      Text (List, 1_064, 586, B.Data (1 .. B.Len), 2, Col_Text, 1);
       Text (List, 1_064, 616, "VERT SPEED", 2, Col_Muted, 1);
-      Text (List, 1_064, 634, Fmt_Dec1 (T.VSpeed_Dm_S, Signed => True) & " M/S", 2, Col_Accent, 1);
+      B.Len := 0; Put_Dec1 (B, T.VSpeed_Dm_S, Signed => True); Put_Str (B, " M/S");
+      Text (List, 1_064, 634, B.Data (1 .. B.Len), 2, Col_Accent, 1);
       Text (List, 966, 680, "TAPE 100M", 2, Col_Muted, 1);
    end Build_Cockpit;
 
