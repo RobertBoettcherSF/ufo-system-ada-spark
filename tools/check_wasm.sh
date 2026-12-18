@@ -51,6 +51,40 @@ cmp -s obj/wasm/cli/flighttest-1.uftr obj/wasm/cli/flighttest-split-1.uftr || {
 }
 echo "wasm hashes ok: 4 golden runs + split twins + flight record match native byte for byte"
 
+
+# Verify M5 WASM exports: ufo_music_freq and ufo_build_cockpit run cleanly without traps.
+node -e '
+const fs = require("fs");
+const bytes = fs.readFileSync("obj/wasm/ufo_sim.wasm");
+let mem = null;
+WebAssembly.instantiate(bytes, {
+  env: {
+    ufo_js_trap(ptr, line) {
+      let f = "unknown";
+      if (mem && ptr > 0) {
+        const u8 = new Uint8Array(mem.buffer, ptr, 128);
+        const end = u8.indexOf(0);
+        f = new TextDecoder("utf-8").decode(u8.subarray(0, end >= 0 ? end : 128));
+      }
+      console.error("wasm trap: " + f + ":" + line);
+      process.exit(1);
+    }
+  }
+}).then(({ instance }) => {
+  const e = instance.exports;
+  mem = e.memory;
+  if (e.ufo_init(2026, 0, 1, 0, 0, 0, 0, 0) !== 0) process.exit(1);
+  const freq = e.ufo_music_freq(0, 0);
+  if (freq < 220) { console.error("bad music freq: " + freq); process.exit(1); }
+  for (let frame = 0; frame < 5; frame++) {
+    const cnt = e.ufo_build_cockpit(1, 50, frame % 2, frame, 12);
+    if (cnt < 100) { console.error("bad cockpit count: " + cnt); process.exit(1); }
+    e.ufo_tick(1);
+  }
+  console.log("wasm cockpit & music ok");
+}).catch((err) => { console.error(err); process.exit(1); });
+'
+
 # Verify single-file web/index.html and sibling web/version.txt if built.
 if [ -f web/index.html ] || [ -f web/version.txt ]; then
   [ -f web/index.html ] && [ -f web/version.txt ] || {
