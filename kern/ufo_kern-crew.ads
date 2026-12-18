@@ -33,7 +33,8 @@ package Ufo_Kern.Crew with SPARK_Mode, Pure is
       Magnitude : I64;        --  length of Middle
       Edge_Max  : I64;        --  largest length at eight points on the usable deck edge
                               --  (round deck: every eighth turn; square deck: sides and corners)
-      Head_Feet : I64;        --  length of the difference head minus feet
+      Head_Feet  : I64;        --  length of the difference head minus feet
+      Felt_Field : I64;        --  tidal field-effect difference over 1.87 m (0 when warp off)
    end record;
 
    function Load (C : Craft) return Crew_Load;
@@ -53,5 +54,10 @@ package Ufo_Kern.Crew with SPARK_Mode, Pure is
    --  No command, refusal or motion depends on the crew load: a run gives
    --  the same world whether the load is computed every tick or never, and
    --  loads far above Mark_High refuse nothing.
+
+   -- INV: Felt_Field_Gradient
+   --  Felt_Field is 0 when the warp field is off, grows with field strength
+   --  and inversely with bubble wall thickness over 1.87 m when on, leaves
+   --  rigid crew load unchanged, and is never clamped.
 
 end Ufo_Kern.Crew;

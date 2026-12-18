@@ -25,7 +25,9 @@ package Ufo_Kern.Motion with SPARK_Mode, Pure is
          when Standard_Profile => (Accel_Max => 4_800, Jerk => 300, Max_Speed => 4_687_500,
                            Cruise => 4_687_500, Turn_Max => 2**25, Turn_Accel => 2**20),
          when Test_Profile     => (Accel_Max => 28_800, Jerk => 1_800, Max_Speed => 2**26,
-                           Cruise => 50_000_000, Turn_Max => 2**26, Turn_Accel => 2**22));
+                           Cruise => 50_000_000, Turn_Max => 2**26, Turn_Accel => 2**22),
+         when Witness_Extreme  => (Accel_Max => 96_000, Jerk => 6_000, Max_Speed => 2**27,
+                           Cruise => 100_000_000, Turn_Max => 2**26, Turn_Accel => 2**22));
 
    function Brake (A, J : I64) return I64
      with Pre => abs A <= 2**20 and then J in 1 .. 2**20;

@@ -27,6 +27,7 @@ with Ufo_Kern.Sim; use Ufo_Kern.Sim;
 with Ufo_Kern.Music;
 with Ufo_Kern.Stroke_Font;
 with Ufo_Kern.Cockpit;
+with Ufo_Kern.Metric;
 
 procedure Kern_Tests is
 
@@ -1792,6 +1793,194 @@ procedure Kern_Tests is
       Check (Valid_Ops, "all draw-list ops are deterministic and within valid opcode/colour bounds");
    end Test_Inv_Cockpit_Draw_List_Valid;
 
+   procedure Test_Inv_Metric_Reciprocal is
+      use Ufo_Kern.Metric;
+      Ok : Boolean := True;
+   begin
+      Start ("Inv_Metric_Reciprocal");
+      Check (Field_K_Ppm (0, False) = Ppm_One, "unchanged vacuum has K = 1_000_000 ppm");
+      Check (Field_K_Ppm (500, True) > Ppm_One and then Field_K_Ppm (1_000, True) > Field_K_Ppm (500, True),
+             "K grows with throttle T when warp is on");
+      Check (Apparent_W_Mc (0, True) = 0 and then Apparent_W_Mc (200, True) = 400
+             and then Apparent_W_Mc (1_000, True) = 10_000,
+             "apparent speed factor W grows with T squared");
+      for T in Warp_Throttle range 0 .. 1_000 loop
+         declare
+            K    : constant I64 := Field_K_Ppm (T, True);
+            G00  : constant I64 := Metric_G00_Ppm (K);
+            G11  : constant I64 := Metric_G11_Ppm (K);
+            Prod : constant I64 := (G00 * G11) / Ppm_One;
+            Clk  : constant I64 := Clock_Ratio_Ppm (K);
+            Mass : constant I64 := Effective_Mass_Kg (K);
+            Idx  : constant I64 := Refractive_Index_Ppm (K);
+         begin
+            Ok := Ok and then abs (Prod - Ppm_One) <= 1
+              and then Clk = Ufo_Base.Ints.Isqrt (G00 * Ppm_One)
+              and then Mass = (Rest_Mass_Kg * G00) / Ppm_One
+              and then Idx = K;
+         end;
+      end loop;
+      Check (Ok, "g00 * g11 = 1 within 1 ppm, clock ratio = sqrt(g00), effective mass = rest * g00, n = K");
+      Check (Blueshift_Ppm (0) = 0 and then Blueshift_Ppm (10_000) = Ppm_One
+             and then Blueshift_Ppm (400) > Blueshift_Ppm (100),
+             "blueshift grows with apparent speed factor W");
+   end Test_Inv_Metric_Reciprocal;
+
+   procedure Test_Inv_Energy_Balance is
+      use Ufo_Kern.Metric;
+      E1, E2, E3, E4 : I64;
+      C              : Craft := New_Craft (1);
+      Collapsed      : Boolean;
+      Heat_Dmg       : I64;
+      Spent, Rech    : I64;
+      Before         : I64;
+      Ok             : Boolean := True;
+   begin
+      Start ("Inv_Energy_Balance");
+      E1 := Energy_Rate_Per_Sec (400, 100, 100, 0);
+      E2 := Energy_Rate_Per_Sec (1_000, 100, 100, 0);
+      E3 := Energy_Rate_Per_Sec (400, 200, 100, 0);
+      E4 := Energy_Rate_Per_Sec (400, 100, 50, 0);
+      Check (E1 > 0 and then E2 > E1 and then E3 > E1 and then E4 < E1,
+             "energy rate grows with W and R, and a thinner wall costs less");
+      Check (Energy_Rate_Per_Sec (400, 100, 100, 3) > Energy_Rate_Per_Sec (400, 100, 100, 0),
+             "higher hull hardening costs more energy");
+      C.Transit := Atmospheric_Cruise;
+      C.Warp_On := True;
+      C.Warp_T := 200;
+      C.Reactor := 500_000_000;
+      for K in 1 .. 20 loop
+         Before := C.Reactor;
+         Step_Metric (C, 500, Collapsed, Heat_Dmg, Spent, Rech);
+         Ok := Ok and then not Collapsed and then Spent > 0
+           and then C.Reactor = Before - Spent + Rech;
+      end loop;
+      Check (Ok, "reactor energy is accounted exactly each tick");
+      Check (C.Clock_Lag > 0, "accumulated clock lag grows while warp is active");
+   end Test_Inv_Energy_Balance;
+
+   procedure Test_Inv_Bubble_Collapse_Event is
+      use Ufo_Kern.Metric;
+      W : World := New_World (91, [1 => Human, others => Empty]);
+      E : Event_List;
+      H0 : I64;
+   begin
+      Start ("Inv_Bubble_Collapse_Event");
+      H0 := W.Slots (1).Ship.Hull;
+      --  Thin wall s=10 cm with R=100 dm and T=300 drops stability margin below threshold.
+      Check (Stability_Margin (100, 10, 300, True) < Stability_Threshold,
+             "thin wall at T=300 falls below stability threshold");
+      Step (W, [Cmd (1, Select_Mode, Transit_Mode'Pos (Atmospheric_Cruise))], E);
+      Step (W, [Cmd (1, Set_Warp, 1, 100, 10, 300)], E);
+      Check (Count_Events (E, Bubble_Collapse) = 1, "unstable bubble emits Bubble_Collapse event");
+      Check (not W.Slots (1).Ship.Warp_On and then W.Slots (1).Ship.Warp_T = 0
+             and then W.Slots (1).Ship.Transit = Hover_Hold,
+             "collapse turns warp off, zeroes T, and drops to Hover_Hold");
+      Check (W.Slots (1).Ship.Hull = H0 - Collapse_Damage, "collapse inflicts defined hull damage");
+   end Test_Inv_Bubble_Collapse_Event;
+
+   procedure Test_Inv_Transit_Interlock is
+      W, Before : World := New_World (92, [1 => Human, others => Empty]);
+      E         : Event_List;
+   begin
+      Start ("Inv_Transit_Interlock");
+      --  At 500 m (Air), Interstellar_Warp and Orbital must be refused with Interlock_Violated.
+      Before := W;
+      Step (W, [Cmd (1, Select_Mode, Transit_Mode'Pos (Interstellar_Warp))], E);
+      Check (E.Count = 1 and then E.Items (1).Reason = Interlock_Violated,
+             "Interstellar_Warp in Air is refused with Interlock_Violated");
+      Check (W.Slots (1).Ship = Before.Slots (1).Ship, "refused Select_Mode leaves craft unchanged");
+
+      Before := W;
+      Step (W, [Cmd (1, Set_Warp, 1, 100, 100, 200)], E);
+      Check (E.Count = 1 and then E.Items (1).Reason = Interlock_Violated,
+             "Set_Warp in Hover_Hold is refused with Interlock_Violated");
+      Check (W.Slots (1).Ship = Before.Slots (1).Ship, "refused Set_Warp leaves craft unchanged");
+
+      Step (W, [Cmd (1, Select_Mode, Transit_Mode'Pos (Atmospheric_Cruise))], E);
+      Check (E.Count = 1 and then E.Items (1).Reason = None
+             and then W.Slots (1).Ship.Transit = Atmospheric_Cruise,
+             "Atmospheric_Cruise in Air is accepted");
+      Before := W;
+      Step (W, [Cmd (1, Set_Warp, 1, 100, 100, 900)], E);
+      Check (E.Count = 1 and then E.Items (1).Reason = Interlock_Violated,
+             "throttle above Atmospheric_Cruise limit is refused");
+      Check (W.Slots (1).Ship = Before.Slots (1).Ship, "refused over-limit throttle leaves craft unchanged");
+   end Test_Inv_Transit_Interlock;
+
+   procedure Test_Inv_Heat_Rate_Not_Clamp is
+      use Ufo_Kern.Metric;
+      W       : World := New_World (93, [1 => Human, others => Empty]);
+      E       : Event_List;
+      Dmg_Evs : Natural := 0;
+      H0      : I64;
+   begin
+      Start ("Inv_Heat_Rate_Not_Clamp");
+      Check (Density_Ppm (0) = Ppm_One and then Density_Ppm (500) > 0 and then Density_Ppm (100_000) = 0,
+             "water > air > vacuum density");
+      H0 := W.Slots (1).Ship.Hull;
+      Step (W, [Cmd (1, Select_Mode, Transit_Mode'Pos (Low_Dash)),
+                Cmd (1, Set_Warp, 1, 100, 200, 600)], E);
+      for K in 1 .. 150 loop
+         Step (W, No_Commands, E);
+         Dmg_Evs := Dmg_Evs + Count_Events (E, Heat_Damage);
+      end loop;
+      Check (W.Slots (1).Ship.Hull_Heat > Heat_Tolerance (0),
+             "high apparent speed in Air heats hull above level-0 tolerance without clamping");
+      Check (Dmg_Evs > 0 and then W.Slots (1).Ship.Hull < H0,
+             "insufficient hardening causes heat damage over time with Heat_Damage events");
+   end Test_Inv_Heat_Rate_Not_Clamp;
+
+   procedure Test_Inv_Felt_Field_Gradient is
+      use Ufo_Kern.Crew;
+      C1, C2 : Craft := New_Craft (1);
+      L0, L1, L2 : Crew_Load;
+   begin
+      Start ("Inv_Felt_Field_Gradient");
+      L0 := Load (C1);
+      Check (L0.Felt_Field = 0, "Felt_Field is 0 when warp field is off");
+      C1.Warp_On := True;
+      C1.Warp_T := 500;
+      C1.Bubble_R := 100;
+      C1.Bubble_S := 100;
+      L1 := Load (C1);
+      Check (L1.Magnitude = L0.Magnitude, "rigid crew load is unchanged when warp is on");
+      Check (L1.Felt_Field > 0, "Felt_Field is positive over 1.87 m when warp is active");
+      C2 := C1;
+      C2.Bubble_S := 25;   --  4x thinner wall => stronger gradient over 1.87 m
+      L2 := Load (C2);
+      Check (L2.Felt_Field > L1.Felt_Field, "thinner bubble wall increases Felt_Field gradient");
+      C2.Hull_Accel := (96_000, 0, 0);   --  ~40 g
+      Check (Load (C2).Magnitude > 35 * G and then Load (C2).Felt_Field > L2.Felt_Field,
+             "neither rigid load nor Felt_Field is clamped at Witness_Extreme acceleration");
+   end Test_Inv_Felt_Field_Gradient;
+
+   procedure Test_M6_Witness_Extreme_And_Save_V3 is
+      W : World := New_World (94, [1 => Human, others => Empty]);
+      E : Event_List;
+      L : Ufo_Kern.Motion.Limits;
+   begin
+      Start ("M6_Witness_Extreme_And_Save_V3");
+      Check (W.Slots (1).Ship.Profile = Standard_Profile, "Standard_Profile remains default");
+      Step (W, [Cmd (1, Set_Performance, Performance'Pos (Witness_Extreme))], E);
+      Check (E.Count = 1 and then E.Items (1).Reason = None
+             and then W.Slots (1).Ship.Profile = Witness_Extreme,
+             "Witness_Extreme can be chosen at rest");
+      L := Ufo_Kern.Motion.Limits_Of (Witness_Extreme);
+      Check (L.Accel_Max * 4_096 >= 25 * Ufo_Kern.Crew.G
+             and then L.Accel_Max * 4_096 <= 50 * Ufo_Kern.Crew.G,
+             "Witness_Extreme acceleration is within 25 .. 50 g");
+      declare
+         Data : Ufo_Kern.Save.Encoded_World;
+         Pos  : Positive := 9;
+         Ver  : I64;
+      begin
+         Ufo_Kern.Save.Encode (W, Data);
+         Ufo_Base.Codec.Get_I64 (Data, Pos, Ver);
+         Check (Ver = 3, "save format version bumped to 3 for M6");
+      end;
+   end Test_M6_Witness_Extreme_And_Save_V3;
+
 begin
    Test_Base_Ints;
    Test_Base_Hash;
@@ -1844,5 +2033,12 @@ begin
    Test_Inv_Record_Checked;
    Test_Inv_Music_Deterministic;
    Test_Inv_Cockpit_Draw_List_Valid;
+   Test_Inv_Metric_Reciprocal;
+   Test_Inv_Energy_Balance;
+   Test_Inv_Bubble_Collapse_Event;
+   Test_Inv_Transit_Interlock;
+   Test_Inv_Heat_Rate_Not_Clamp;
+   Test_Inv_Felt_Field_Gradient;
+   Test_M6_Witness_Extreme_And_Save_V3;
    Finish;
 end Kern_Tests;

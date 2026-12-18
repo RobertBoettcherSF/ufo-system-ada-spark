@@ -60,3 +60,16 @@ Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and 
 | Draw list | Bounded array of integer graphics primitives (rect, line, arc, circle) computed in Ada and drawn by JS. | Ufo_Kern.Cockpit.Draw_List |
 | Stroke font | Own vector glyph set on a 4 x 6 integer grid emitted as line segments; no named font. | Ufo_Kern.Stroke_Font |
 | Music sequence | Pure integer pitch function of (Seed, Beat) at 120 BPM from an own eight-note scale. | Ufo_Kern.Music.Beat_Freq_Hz |
+| Field stiffness K | Scalar describing how strongly the local vacuum is reshaped (ppm; 1 000 000 = unchanged). | Ufo_Kern.Metric.Field_K_Ppm |
+| Metric factors | Reciprocal isotropic game factors g00 = 1/K and g11 = K (ppm; product within 1 ppm of 1). | Ufo_Kern.Metric.Metric_G00_Ppm, Metric_G11_Ppm |
+| Clock ratio | Ship clock rate divided by outside clock rate (sqrt(g00), ppm) plus accumulated time lag. | Ufo_Kern.Metric.Clock_Ratio_Ppm, Craft.Clock_Lag |
+| Vacuum refractive index | Local optical index n = K (ppm), driving bubble-wall lens distortion. | Ufo_Kern.Metric.Refractive_Index_Ppm |
+| Warp bubble | Pilot-configured field shell with radius R (dm), wall thickness s (cm) and extra-dimension throttle T (permille). | Craft.Bubble_R, Craft.Bubble_S, Craft.Warp_T |
+| Apparent speed factor W | Warp speed factor in milli-c growing with T squared, shown on a log gauge. | Ufo_Kern.Metric.Apparent_W_Mc |
+| Stability margin | Bubble wall stability in permille; below Stability_Threshold the bubble collapses. | Ufo_Kern.Metric.Stability_Margin |
+| Bubble collapse | Defined failure event when stability margin or reactor energy fails: hull damage and drop to Hover_Hold. | Ufo_Kern.Sim.Bubble_Collapse |
+| Transit mode | Propulsion regime with per-medium interlocks: Hover_Hold, Atmospheric_Cruise, Low_Dash, Orbital, Interstellar_Warp. | Ufo_Kern.Crafts.Transit_Mode, Select_Mode |
+| Hull hardening | Heat protection level 0 .. 3 costing reactor energy; insufficient hardening gives heat damage as a rate. | Ufo_Kern.Crafts.Hardening_Level, Set_Hardening |
+| Blueshift glow | Apparent-speed screen tint and gauge (ppm) growing with W; weakened under reduced motion. | Ufo_Kern.Metric.Blueshift_Ppm |
+| Felt_Field | Tidal field-effect difference between feet and head over 1.87 m (um/s**2); 0 when warp is off, never clamped. | Ufo_Kern.Crew.Crew_Load.Felt_Field, Ch_Felt_Field |
+| Witness_Extreme | Optional vehicle performance profile (~40 g, within 25..50 g), based on an informal estimate and never default. | Ufo_Kern.Crafts.Witness_Extreme |

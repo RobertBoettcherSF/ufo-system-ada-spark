@@ -99,7 +99,8 @@ package body Ufo_Kern.Crew with SPARK_Mode is
       return (Middle    => Mid,
               Magnitude => Length (Mid),
               Edge_Max  => Most,
-              Head_Feet => Length ((Head.X - Feet.X, Head.Y - Feet.Y, Head.Z - Feet.Z)));
+              Head_Feet  => Length ((Head.X - Feet.X, Head.Y - Feet.Y, Head.Z - Feet.Z)),
+              Felt_Field => 0);
    end Load;
 
 end Ufo_Kern.Crew;

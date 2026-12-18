@@ -37,6 +37,16 @@ package body Ufo_Kern.Crafts with SPARK_Mode is
       Heading_Y         => 0,
       Low_Observability => False,
       Detection_Range   => 0,
-      Sensors           => [others => Normal]);
+      Sensors           => [others => Normal],
+      Transit           => Hover_Hold,
+      Warp_On           => False,
+      Bubble_R          => 100,
+      Bubble_S          => 100,
+      Warp_T            => 0,
+      Reactor           => 1_000_000_000,
+      Hardening         => 0,
+      Hull_Heat         => 0,
+      Heat_Dmg_Acc      => 0,
+      Clock_Lag         => 0);
 
 end Ufo_Kern.Crafts;

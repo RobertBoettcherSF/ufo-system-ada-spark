@@ -148,7 +148,7 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             when Set_Performance =>
                if M /= Manual then
                   return Computer_Has_Control;
-               elsif C.P1 not in 0 .. 1 then
+               elsif C.P1 not in 0 .. Performance'Pos (Performance'Last) then
                   return Out_Of_Range;
                elsif L.Ship.Velocity /= Zero_Speed or else L.Ship.Demand /= Zero_Speed
                  or else L.Ship.Accel_State /= (0, 0, 0)
@@ -156,6 +156,8 @@ package body Ufo_Kern.Commands with SPARK_Mode is
                then
                   return Not_At_Rest;
                end if;
+               return None;
+            when Select_Mode | Set_Warp | Set_Hardening =>
                return None;
          end case;
       end;
@@ -256,6 +258,8 @@ package body Ufo_Kern.Commands with SPARK_Mode is
             L.Ship.Shape := Hull_Shape'Val (C.P1);
             L.Ship.Radius :=
               Ufo_Kern.Shapes.Geometry_Of (L.Ship.Shape, (if C.P1 = Hull_Shape'Pos (Sphere) then C.P2 else 1)).Enclosing;
+         when Select_Mode | Set_Warp | Set_Hardening =>
+            null;
       end case;
    end Apply;
 

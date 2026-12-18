@@ -15,7 +15,22 @@ package Ufo_Kern.Crafts with SPARK_Mode, Pure is
    --  Arrived: an air destination is reached and held. Landed: the craft
    --  hovers at the hover clearance above the sea.
 
-   type Performance is (Standard_Profile, Test_Profile);
+   type Performance is (Standard_Profile, Test_Profile, Witness_Extreme);
+   --  Standard is default; Test is ~12 g (hearing record); Witness_Extreme is
+   --  optional (~40 g, within 25..50 g), based on an informal estimate.
+
+   type Transit_Mode is
+     (Hover_Hold, Atmospheric_Cruise, Low_Dash, Orbital, Interstellar_Warp);
+   --  M6 propulsion regimes with medium-dependent interlocks.
+
+   subtype Bubble_Radius is I64 range 50 .. 500;          --  decimetres (5.0 .. 50.0 m)
+   subtype Bubble_Wall is I64 range 10 .. 500;            --  centimetres (0.10 .. 5.00 m)
+   subtype Warp_Throttle is I64 range 0 .. 1_000;         --  permille (0 .. 1000)
+   subtype Hardening_Level is I64 range 0 .. 3;
+   subtype Reactor_Energy is I64 range 0 .. 1_000_000_000;
+   subtype Heat_Level is I64 range 0 .. 1_000_000_000;
+   subtype Heat_Accum is I64 range 0 .. 99_999;
+   subtype Clock_Lag_Range is I64 range 0 .. 2**59;
    --  Vehicle limits (Ufo_Kern.Motion): Standard is the default; Test is the
    --  optional witness-scale profile.
 
@@ -99,6 +114,16 @@ package Ufo_Kern.Crafts with SPARK_Mode, Pure is
       Low_Observability : Boolean;
       Detection_Range : Detection_Distance;
       Sensors         : Sensor_Effects;
+      Transit         : Transit_Mode;
+      Warp_On         : Boolean;
+      Bubble_R        : Bubble_Radius;
+      Bubble_S        : Bubble_Wall;
+      Warp_T          : Warp_Throttle;
+      Reactor         : Reactor_Energy;
+      Hardening       : Hardening_Level;
+      Hull_Heat       : Heat_Level;
+      Heat_Dmg_Acc    : Heat_Accum;
+      Clock_Lag       : Clock_Lag_Range;
    end record;
 
    function Is_Destroyed (C : Craft) return Boolean is (C.Hull = 0);

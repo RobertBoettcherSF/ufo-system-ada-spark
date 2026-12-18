@@ -11,14 +11,16 @@ with Ufo_Kern.Commands; use Ufo_Kern.Commands;
 
 package Ufo_Kern.Sim with SPARK_Mode, Pure is
 
-   Max_Events : constant := Max_Commands + 4 * Max_Slots;
+   Max_Events : constant := Max_Commands + 6 * Max_Slots;
 
    type Event_Kind is
      (Command_Result,    --  one per command: Kind, Source, Reason
       Surface_Contact,   --  the craft touched the sea; Value: hull damage
       Top_Contact,       --  the craft touched the sector top (no damage)
       Craft_Destroyed,   --  the hull reached 0
-      Recorder_Full);    --  a flight test stopped because its record is full
+      Recorder_Full,     --  a flight test stopped because its record is full
+      Bubble_Collapse,   --  warp bubble collapsed; Value: hull damage
+      Heat_Damage);      --  excess medium-transit heat damaged the hull; Value: hull damage
 
    type Event is record
       Slot   : I64;

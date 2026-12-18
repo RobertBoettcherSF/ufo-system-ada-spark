@@ -23,7 +23,11 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
                             --  P4: spacing in um, 1 m .. 10 km (all 0 to leave)
       Set_AI_Profile,       --  P1: 0 Idle, 1 Patrol, 2 Follow
       Set_Low_Observability,  --  P1: 0 or 1; P2: detection range in um (0: not set)
-      Set_Sensor_Effect);   --  P1: 0 radar, 1 infrared, 2 optical; P2: 0 Normal, 1 Invisible,
+      Set_Sensor_Effect,    --  P1: 0 radar, 1 infrared, 2 optical; P2: 0 Normal, 1 Invisible,
+                            --  2 Jammed, 3 Glitch
+      Select_Mode,          --  P1: Transit_Mode'Pos (0..4)
+      Set_Warp,             --  P1: 0 off / 1 on; P2: R (dm); P3: s (cm); P4: T (permille)
+      Set_Hardening);       --  P1: hardening level 0 .. 3
                             --  2 Jammed, 3 Glitch
 
    type Command is record
@@ -47,7 +51,8 @@ package Ufo_Kern.Commands with SPARK_Mode, Pure is
       Not_At_Rest,           --  the profile changes only while the craft rests
       Craft_Destroyed,       --  the craft of this slot is destroyed
       Not_New_Game,          --  the hull shape is chosen before the first tick only
-      Bad_Formation);        --  self, empty or following leader, chain, taken or mismatched corner
+      Bad_Formation,         --  self, empty or following leader, chain, taken or mismatched corner
+      Interlock_Violated);   --  transit mode or warp throttle exceeds the medium interlock
 
    Max_Commands : constant := 64;   --  per tick
    type Command_List is array (Positive range <>) of Command;
