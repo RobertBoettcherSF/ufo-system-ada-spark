@@ -55,4 +55,15 @@ package Ufo_Kern.Manoeuvres with SPARK_Mode, Pure is
    --  Axial_Spin and Rocking change only the attitude: flying their plan
    --  with or without the turn rates gives the same positions and velocities.
 
+
+   Ascent_Start_Tick    : constant := 3_840;      --  60 s of atmospheric manoeuvres before orbital climb
+   Orbital_Target_Alt_M : constant := 105_000;    --  target climb altitude in vacuum (> 100 km, < 150 km)
+   Orbital_Climb_Speed  : constant := 15_625_000; --  1000 m/s climb cap for high-speed profiles
+
+   -- INV: Flight_Test_Reaches_Orbit
+   --  A full flight test climbs into space (above 100 km), switches to the
+   --  Orbital transit mode from 20 km altitude, sets hardening during
+   --  atmospheric passage so heat stays below the allowed limit without hull
+   --  damage, continues flying in space, and stops cleanly on Recorder_Full.
+
 end Ufo_Kern.Manoeuvres;

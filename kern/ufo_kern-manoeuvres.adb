@@ -1,6 +1,7 @@
 with Ufo_Base.Ints; use Ufo_Base.Ints;
 with Ufo_Base.Rng;
 with Ufo_Base.Trig;
+with Ufo_Kern.Metric;
 with Ufo_Kern.Motion;
 
 package body Ufo_Kern.Manoeuvres with SPARK_Mode is
@@ -48,6 +49,24 @@ package body Ufo_Kern.Manoeuvres with SPARK_Mode is
       end case;
    end Plan_Of;
 
+   function Safe_Hardening (Alt_M     : I64;
+                            Warp_T    : Warp_Throttle;
+                            Warp_On   : Boolean;
+                            Hull_Heat : Heat_Level) return Hardening_Level is
+      Dens    : constant I64 := Ufo_Kern.Metric.Density_Ppm (Alt_M);
+      W_Mc    : constant I64 := Ufo_Kern.Metric.Apparent_W_Mc (Warp_T, Warp_On);
+      Heat_In : constant I64 := (Dens * W_Mc) / 1_000;
+      Steady  : constant I64 := (if Heat_In > 200 then (Heat_In - 200) * 64 else 0);
+      Peak    : constant I64 := I64'Max (Hull_Heat, Steady);
+   begin
+      for H in Hardening_Level loop
+         if Peak <= Ufo_Kern.Metric.Heat_Tolerance (H) then
+            return H;
+         end if;
+      end loop;
+      return Hardening_Level'Last;
+   end Safe_Hardening;
+
    procedure Draw_Params (C : in out Craft) is
       X : U64;
    begin
@@ -66,7 +85,7 @@ package body Ufo_Kern.Manoeuvres with SPARK_Mode is
       Draw_Params (C);
    end Start;
 
-   procedure Fly (C : in out Craft) is
+   procedure Step_Programme (C : in out Craft; Horizontal_Only : Boolean) is
       Len : constant I64 := Main_Length (C.Man_Par);
       X   : U64;
    begin
@@ -74,7 +93,11 @@ package body Ufo_Kern.Manoeuvres with SPARK_Mode is
          declare
             P : constant Plan := Plan_Of (C.Man_Kind, C.Man_Par, C.Man_Step, C.Profile);
          begin
-            C.Demand := P.Demand;
+            if Horizontal_Only then
+               C.Demand := (P.Demand.X, P.Demand.Y, 0);
+            else
+               C.Demand := P.Demand;
+            end if;
             C.Rate_Target := P.Rate_Target;
          end;
          C.Man_Step := C.Man_Step + 1;
@@ -88,6 +111,35 @@ package body Ufo_Kern.Manoeuvres with SPARK_Mode is
             Draw_Params (C);
          else
             C.Man_Step := C.Man_Step + 1;
+         end if;
+      end if;
+   end Step_Programme;
+
+   procedure Fly (C : in out Craft) is
+      Alt_M : constant I64 := (C.Position.Z - C.Radius) / 1_000_000;
+   begin
+      if C.Test_Ticks <= Ascent_Start_Tick then
+         if C.Warp_On or else C.Hull_Heat > 0 then
+            C.Hardening := Safe_Hardening (Alt_M, C.Warp_T, C.Warp_On, C.Hull_Heat);
+         end if;
+         Step_Programme (C, Horizontal_Only => False);
+      else
+         C.Bubble_R := Ufo_Kern.Metric.R_Ref_Dm;
+         C.Bubble_S := Ufo_Kern.Metric.S_Ref_Cm;
+         C.Warp_On := True;
+         if Alt_M < 20_000 then
+            C.Transit := Atmospheric_Cruise;
+            C.Warp_T := 200;
+         else
+            C.Transit := Orbital;
+            C.Warp_T := 250;
+         end if;
+         C.Hardening := Safe_Hardening (Alt_M, C.Warp_T, True, C.Hull_Heat);
+         if Alt_M < Orbital_Target_Alt_M then
+            C.Demand := (0, 0, I64'Min (Ufo_Kern.Motion.Limits_Of (C.Profile).Max_Speed, Orbital_Climb_Speed));
+            C.Rate_Target := Zero_Rate;
+         else
+            Step_Programme (C, Horizontal_Only => True);
          end if;
       end if;
    end Fly;

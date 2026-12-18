@@ -60,6 +60,7 @@ package Ufo_Kern.Cockpit with SPARK_Mode, Pure is
    Evt_Heat_Damage       : constant := 20;
    Evt_Hardening         : constant := 21;
    Evt_Profile           : constant := 22;
+   Evt_Recorder_Full     : constant := 23;
 
    type Draw_Op is record
       Kind, A, B, C, D, E, F : I64;

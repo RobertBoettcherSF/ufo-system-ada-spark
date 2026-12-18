@@ -519,6 +519,7 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
             Put_Str (B, "HARDENING LVL ");
             Put_Int (B, Val);
          when Evt_Profile          => Put_Str (B, "PROFILE CHANGED");
+         when Evt_Recorder_Full    => Put_Str (B, "TEST ENDED: REC FULL");
          when others               => Put_Str (B, "NOMINAL");
       end case;
    end Put_Event_Label;

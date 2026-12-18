@@ -32,7 +32,7 @@ package body Ufo_Host is
    function Hi_Of (V : U64) return U32 is
      (U32 (V / 2**32));
 
-   IO_Cap : constant := 1_600_000;
+   IO_Cap : constant := 3_200_000;
 
    W            : World;
    Rec          : Ufo_Kern.Recorder.Recorder_Set;
@@ -521,6 +521,7 @@ package body Ufo_Host is
             when 9  => return I32 (Ufo_Kern.Metric.Stability_Margin (C.Bubble_R, C.Bubble_S, C.Warp_T, C.Warp_On));
             when 10 => return I32 (Performance'Pos (C.Profile));
             when 11 => return I32 ((C.Reactor * 100) / Ufo_Kern.Metric.Reactor_Max);
+            when 12 => return I32 (C.Hull_Heat);
             when others => return -1;
          end case;
       end;

@@ -29,7 +29,7 @@ All numbers are little-endian. Signed values are two's complement.
 | 64 | 8 | over high | ticks with felt load above 9 g |
 | 72 | 2 | channel count | 31 |
 | 74 | 2 | reserved | 0 |
-| 76 | 4 | sample count | 0 .. 1024 |
+| 76 | 4 | sample count | 0 .. 2048 |
 
 ## Channel table (31 entries of 20 bytes)
 
