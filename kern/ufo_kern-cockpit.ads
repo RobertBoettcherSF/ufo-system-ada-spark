@@ -9,7 +9,7 @@ package Ufo_Kern.Cockpit with SPARK_Mode, Pure is
 
    Canvas_W     : constant := 1_280;
    Canvas_H     : constant := 720;
-   Max_Draw_Ops : constant := 4_096;
+   Max_Draw_Ops : constant := 8_192;
 
    --  Primitive opcodes (shared with JS renderer):
    --    Op_Rect   : A=X,  B=Y,  C=W,  D=H,  E=Color, F=Filled (0/1)
@@ -52,6 +52,14 @@ package Ufo_Kern.Cockpit with SPARK_Mode, Pure is
    Evt_Spin_On           : constant := 12;
    Evt_Spin_Off          : constant := 13;
    Evt_Paused            : constant := 14;
+   Evt_Warp_On           : constant := 15;
+   Evt_Warp_Off          : constant := 16;
+   Evt_Mode_Changed      : constant := 17;
+   Evt_Interlock         : constant := 18;
+   Evt_Bubble_Collapse   : constant := 19;
+   Evt_Heat_Damage       : constant := 20;
+   Evt_Hardening         : constant := 21;
+   Evt_Profile           : constant := 22;
 
    type Draw_Op is record
       Kind, A, B, C, D, E, F : I64;
@@ -82,6 +90,28 @@ package Ufo_Kern.Cockpit with SPARK_Mode, Pure is
       Hull_Pct        : Hull_Range;
       Mode            : Flight_Mode;
       Phase           : Auto_Phase;
+      Transit         : Transit_Mode;
+      Warp_On         : Boolean;
+      Bubble_R        : Bubble_Radius;
+      Bubble_S        : Bubble_Wall;
+      Warp_T          : Warp_Throttle;
+      K_Ppm           : I64;
+      G00_Ppm         : I64;
+      G11_Ppm         : I64;
+      Clock_Ratio_Ppm : I64;
+      Clock_Lag_Ms    : I64;
+      Eff_Mass_Kg     : I64;
+      Refractive_Ppm  : I64;
+      Warp_W_Mc       : I64;
+      Energy_Rate_S   : I64;
+      Stability_Pm    : I64;
+      Reactor_Pct     : I64;
+      Hardening       : Hardening_Level;
+      Hull_Heat       : I64;
+      Blueshift_Ppm   : I64;
+      Rigid_Load_Dg   : I64;   --  rigid crew load in 0.1 g (never clamped)
+      Felt_Field_Dg   : I64;   --  Felt_Field over 1.87 m in 0.1 g (never clamped)
+      Profile         : Performance;
    end record;
 
    function Sound_Speed_M_S (Alt_M : I64) return I64

@@ -3,6 +3,8 @@ with Ufo_Base.Trig;
 with Ufo_Kern.Attitude;
 with Ufo_Kern.Sea;
 with Ufo_Kern.Stroke_Font;
+with Ufo_Kern.Metric;
+with Ufo_Kern.Crew;
 
 package body Ufo_Kern.Cockpit with SPARK_Mode is
 
@@ -240,7 +242,31 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
               Fpm_Y_Deg10     => Fpm_Y,
               Hull_Pct        => C.Hull,
               Mode            => C.Mode,
-              Phase           => C.Phase);
+              Phase           => C.Phase,
+              Transit         => C.Transit,
+              Warp_On         => C.Warp_On,
+              Bubble_R        => C.Bubble_R,
+              Bubble_S        => C.Bubble_S,
+              Warp_T          => C.Warp_T,
+              K_Ppm           => Ufo_Kern.Metric.Field_K_Ppm (C.Warp_T, C.Warp_On),
+              G00_Ppm         => Ufo_Kern.Metric.Metric_G00_Ppm (Ufo_Kern.Metric.Field_K_Ppm (C.Warp_T, C.Warp_On)),
+              G11_Ppm         => Ufo_Kern.Metric.Metric_G11_Ppm (Ufo_Kern.Metric.Field_K_Ppm (C.Warp_T, C.Warp_On)),
+              Clock_Ratio_Ppm => Ufo_Kern.Metric.Clock_Ratio_Ppm (Ufo_Kern.Metric.Field_K_Ppm (C.Warp_T, C.Warp_On)),
+              Clock_Lag_Ms    => C.Clock_Lag / 64_000,
+              Eff_Mass_Kg     => Ufo_Kern.Metric.Effective_Mass_Kg (Ufo_Kern.Metric.Field_K_Ppm (C.Warp_T, C.Warp_On)),
+              Refractive_Ppm  => Ufo_Kern.Metric.Refractive_Index_Ppm (Ufo_Kern.Metric.Field_K_Ppm (C.Warp_T, C.Warp_On)),
+              Warp_W_Mc       => Ufo_Kern.Metric.Apparent_W_Mc (C.Warp_T, C.Warp_On),
+              Energy_Rate_S   => Ufo_Kern.Metric.Energy_Rate_Per_Sec
+                                   (Ufo_Kern.Metric.Apparent_W_Mc (C.Warp_T, C.Warp_On),
+                                    C.Bubble_R, C.Bubble_S, C.Hardening),
+              Stability_Pm    => Ufo_Kern.Metric.Stability_Margin (C.Bubble_R, C.Bubble_S, C.Warp_T, C.Warp_On),
+              Reactor_Pct     => (C.Reactor * 100) / Ufo_Kern.Metric.Reactor_Max,
+              Hardening       => C.Hardening,
+              Hull_Heat       => C.Hull_Heat,
+              Blueshift_Ppm   => Ufo_Kern.Metric.Blueshift_Ppm (Ufo_Kern.Metric.Apparent_W_Mc (C.Warp_T, C.Warp_On)),
+              Rigid_Load_Dg   => (Ufo_Kern.Crew.Load (C).Magnitude * 10) / Ufo_Kern.Crew.G,
+              Felt_Field_Dg   => (Ufo_Kern.Crew.Load (C).Felt_Field * 10) / Ufo_Kern.Crew.G,
+              Profile         => C.Profile);
    end Read_Telemetry;
 
    procedure Push (List : in out Draw_List; Op : Draw_Op) is
@@ -477,6 +503,22 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
          when Evt_Spin_On          => Put_Str (B, "AXIAL SPIN ON");
          when Evt_Spin_Off         => Put_Str (B, "AXIAL SPIN OFF");
          when Evt_Paused           => Put_Str (B, "PAUSED");
+         when Evt_Warp_On          => Put_Str (B, "WARP FIELD ON");
+         when Evt_Warp_Off         => Put_Str (B, "WARP FIELD OFF");
+         when Evt_Mode_Changed     => Put_Str (B, "TRANSIT MODE SET");
+         when Evt_Interlock        => Put_Str (B, "INTERLOCK REFUSED");
+         when Evt_Bubble_Collapse  =>
+            Put_Str (B, "BUBBLE COLLAPSE -");
+            Put_Int (B, Val);
+            Put_Str (B, "%");
+         when Evt_Heat_Damage      =>
+            Put_Str (B, "HEAT DAMAGE -");
+            Put_Int (B, Val);
+            Put_Str (B, "%");
+         when Evt_Hardening        =>
+            Put_Str (B, "HARDENING LVL ");
+            Put_Int (B, Val);
+         when Evt_Profile          => Put_Str (B, "PROFILE CHANGED");
          when others               => Put_Str (B, "NOMINAL");
       end case;
    end Put_Event_Label;
@@ -498,6 +540,155 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
       end case;
    end Put_Mode_Label;
 
+
+   procedure Put_Transit_Short (B : in out Short_Text; M : Transit_Mode) is
+   begin
+      case M is
+         when Hover_Hold         => Put_Str (B, "HOVER");
+         when Atmospheric_Cruise => Put_Str (B, "ATM");
+         when Low_Dash           => Put_Str (B, "DASH");
+         when Orbital            => Put_Str (B, "ORBIT");
+         when Interstellar_Warp  => Put_Str (B, "WARP");
+      end case;
+   end Put_Transit_Short;
+
+   --  Integer log10-like bar fill in 0 .. Max_W for W_Mc in 0 .. 10_000 (0.001c .. 10c).
+   function Log_W_Bar (W_Mc : I64; Max_W : I64) return I64 is
+   begin
+      if W_Mc <= 0 then
+         return 0;
+      elsif W_Mc < 10 then
+         return (W_Mc * Max_W) / 40;
+      elsif W_Mc < 100 then
+         return Max_W / 4 + ((W_Mc - 10) * Max_W) / 360;
+      elsif W_Mc < 1_000 then
+         return Max_W / 2 + ((W_Mc - 100) * Max_W) / 3_600;
+      else
+         return (3 * Max_W) / 4 + ((W_Mc - 1_000) * Max_W) / 36_000;
+      end if;
+   end Log_W_Bar;
+
+   procedure Draw_Bar (List : in out Draw_List; X, Y, W, H, Fill, Col : I64) is
+      F : constant I64 := (if Fill < 0 then 0 elsif Fill > W then W else Fill);
+   begin
+      Rect (List, X, Y, W, H, Col_Border, False);
+      if F > 0 then
+         Rect (List, X + 1, Y + 1, (if F > 2 then F - 2 else 1), H - 2, Col, True);
+      end if;
+   end Draw_Bar;
+
+   procedure Draw_Warp_Panels (List : in out Draw_List; T : Telemetry) is
+      B : Short_Text;
+      Stb_Col : constant I64 :=
+        (if T.Stability_Pm < 200 then Col_Alert
+         elsif T.Stability_Pm < 350 then Col_Warn
+         else Col_Ok);
+      Pwr_Fill : constant I64 :=
+        (if T.Energy_Rate_S <= 0 then 0
+         elsif T.Energy_Rate_S >= 10_000_000 then 120
+         else (T.Energy_Rate_S * 120) / 10_000_000);
+      Stb_Clamped : constant I64 :=
+        (if T.Stability_Pm < 0 then 0 elsif T.Stability_Pm > 1_000 then 1_000 else T.Stability_Pm);
+   begin
+      --  LEFT UPPER PANEL: Metric & Warp Bars (X: 124..416, Y: 52..216)
+      Rect (List, 124, 52, 292, 164, Col_Panel_Bg, True);
+      Rect (List, 124, 52, 292, 164, (if T.Warp_On then Col_Hud else Col_Border), False);
+      Text (List, 134, 60, "WARP", 2, Col_Hud, 1);
+      Text (List, 194, 60, (if T.Warp_On then "ON" else "OFF"), 2,
+            (if T.Warp_On then Col_Ok else Col_Muted), 1);
+      B.Len := 0; Put_Transit_Short (B, T.Transit);
+      Text (List, 248, 60, B.Data (1 .. B.Len), 2, Col_Accent, 1);
+
+      --  7 metric bars: K, G00, G11, CLK, N, PWR, STB (20 px row pitch)
+      Text (List, 134, 80, "K", 1, Col_Muted, 1);
+      Draw_Bar (List, 168, 79, 120, 10, ((T.K_Ppm - 1_000_000) * 120) / 1_000_000, Col_Hud);
+      B.Len := 0; Put_Dec2 (B, T.K_Ppm / 10_000);
+      Text (List, 296, 80, B.Data (1 .. B.Len), 1, Col_Text, 1);
+
+      Text (List, 134, 98, "G00", 1, Col_Muted, 1);
+      Draw_Bar (List, 168, 97, 120, 10, (T.G00_Ppm * 120) / 1_000_000, Col_Accent);
+      B.Len := 0; Put_Dec2 (B, T.G00_Ppm / 10_000);
+      Text (List, 296, 98, B.Data (1 .. B.Len), 1, Col_Text, 1);
+
+      Text (List, 134, 116, "G11", 1, Col_Muted, 1);
+      Draw_Bar (List, 168, 115, 120, 10, (T.G11_Ppm * 60) / 1_000_000, Col_Hud);
+      B.Len := 0; Put_Dec2 (B, T.G11_Ppm / 10_000);
+      Text (List, 296, 116, B.Data (1 .. B.Len), 1, Col_Text, 1);
+
+      Text (List, 134, 134, "CLK", 1, Col_Muted, 1);
+      Draw_Bar (List, 168, 133, 120, 10, (T.Clock_Ratio_Ppm * 120) / 1_000_000, Col_Ok);
+      B.Len := 0; Put_Dec2 (B, T.Clock_Ratio_Ppm / 10_000);
+      Put_Str (B, " -"); Put_Int (B, T.Clock_Lag_Ms); Put_Str (B, "MS");
+      Text (List, 296, 134, B.Data (1 .. B.Len), 1, Col_Text, 1);
+
+      Text (List, 134, 152, "N", 1, Col_Muted, 1);
+      Draw_Bar (List, 168, 151, 120, 10, ((T.Refractive_Ppm - 1_000_000) * 120) / 1_000_000, Col_Sky_Ref);
+      B.Len := 0; Put_Dec2 (B, T.Refractive_Ppm / 10_000);
+      Text (List, 296, 152, B.Data (1 .. B.Len), 1, Col_Text, 1);
+
+      Text (List, 134, 170, "PWR", 1, Col_Muted, 1);
+      Draw_Bar (List, 168, 169, 120, 10, Pwr_Fill, Col_Warn);
+      B.Len := 0; Put_Int (B, T.Energy_Rate_S / 1_000); Put_Str (B, "K/S");
+      Text (List, 296, 170, B.Data (1 .. B.Len), 1, Col_Text, 1);
+
+      Text (List, 134, 188, "STB", 1, Col_Muted, 1);
+      Draw_Bar (List, 168, 187, 120, 10, (Stb_Clamped * 120) / 1_000, Stb_Col);
+      B.Len := 0; Put_Int (B, T.Stability_Pm);
+      Text (List, 296, 188, B.Data (1 .. B.Len), 1, Stb_Col, 1);
+
+      --  RIGHT UPPER PANEL: Bubble, W (log), Reactor, Hardening & Crew Load (X: 864..1156, Y: 52..216)
+      Rect (List, 864, 52, 292, 164, Col_Panel_Bg, True);
+      Rect (List, 864, 52, 292, 164, (if T.Warp_On then Col_Hud else Col_Border), False);
+      Text (List, 874, 60, "BUBBLE", 2, Col_Hud, 1);
+      B.Len := 0;
+      case T.Profile is
+         when Standard_Profile => Put_Str (B, "STD");
+         when Test_Profile     => Put_Str (B, "TEST");
+         when Witness_Extreme  => Put_Str (B, "EXTREME");
+      end case;
+      Text (List, 1_056, 60, B.Data (1 .. B.Len), 2,
+            (if T.Profile = Witness_Extreme then Col_Warn else Col_Muted), 1);
+
+      B.Len := 0;
+      Put_Str (B, "R "); Put_Dec1 (B, T.Bubble_R); Put_Str (B, "M S ");
+      Put_Dec2 (B, T.Bubble_S); Put_Str (B, "M T "); Put_Int (B, T.Warp_T);
+      Text (List, 874, 82, B.Data (1 .. B.Len), 1, Col_Text, 1);
+
+      --  Apparent speed factor W on a logarithmic scale (0.001c .. 10c)
+      Text (List, 874, 100, "W LOG", 1, Col_Muted, 1);
+      Draw_Bar (List, 922, 99, 130, 10, Log_W_Bar (T.Warp_W_Mc, 130), Col_Hud);
+      B.Len := 0; Put_Dec2 (B, T.Warp_W_Mc / 10); Put_Str (B, "C");
+      Text (List, 1_060, 100, B.Data (1 .. B.Len), 1, Col_Hud, 1);
+
+      --  Reactor bar + Hardening & Heat
+      Text (List, 874, 118, "REACT", 1, Col_Muted, 1);
+      Draw_Bar (List, 922, 117, 130, 10, (T.Reactor_Pct * 130) / 100,
+                (if T.Reactor_Pct < 20 then Col_Alert else Col_Ok));
+      B.Len := 0; Put_Int (B, T.Reactor_Pct); Put_Str (B, "%");
+      Text (List, 1_060, 118, B.Data (1 .. B.Len), 1, Col_Text, 1);
+
+      B.Len := 0;
+      Put_Str (B, "HARD "); Put_Int (B, T.Hardening);
+      Put_Str (B, " HEAT "); Put_Int (B, T.Hull_Heat / 1_000);
+      Put_Str (B, "K MASS "); Put_Int (B, T.Eff_Mass_Kg);
+      Text (List, 874, 138, B.Data (1 .. B.Len), 1,
+            (if T.Hull_Heat > Ufo_Kern.Metric.Heat_Tolerance (T.Hardening) then Col_Alert else Col_Text), 1);
+
+      --  Blueshift glow indicator
+      Text (List, 874, 156, "BLUE", 1, Col_Muted, 1);
+      Draw_Bar (List, 922, 155, 130, 10, (T.Blueshift_Ppm * 130) / 1_000_000, Col_Sky_Ref);
+      B.Len := 0; Put_Int (B, T.Blueshift_Ppm / 10_000); Put_Str (B, "%");
+      Text (List, 1_060, 156, B.Data (1 .. B.Len), 1, Col_Sky_Ref, 1);
+
+      --  Crew load: rigid load unchanged + Felt_Field tidal difference over 1.87 m (never clamped)
+      B.Len := 0;
+      Put_Str (B, "RIGID "); Put_Dec1 (B, T.Rigid_Load_Dg); Put_Str (B, "G  FIELD ");
+      Put_Dec1 (B, T.Felt_Field_Dg); Put_Str (B, "G");
+      Text (List, 874, 178, B.Data (1 .. B.Len), 1,
+            (if T.Rigid_Load_Dg > 90 then Col_Warn else Col_Text), 1);
+      Text (List, 874, 196, "G:WARP  V:MODE", 1, Col_Muted, 1);
+   end Draw_Warp_Panels;
+
    procedure Build_Cockpit
      (W            : World;
       Slot         : Slot_Index;
@@ -516,6 +707,7 @@ package body Ufo_Kern.Cockpit with SPARK_Mode is
 
       Draw_Frame (List);
       Draw_Hud (List, T);
+      Draw_Warp_Panels (List, T);
 
       --  MODULE 1: Speed & Wind
       Rect (List, 24, 478, 272, 232, Col_Panel_Bg, True);

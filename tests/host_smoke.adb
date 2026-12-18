@@ -103,6 +103,10 @@ begin
    if Failed then
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
    else
-      Put_Line ("host smoke ok");
+      Check (Ufo_Craft_Warp_Info (1, 0) = 0, "warp initially off");
+   Check (Ufo_Craft_Warp_Info (1, 1) = 0, "transit initially Hover_Hold");
+   Check (Ufo_Energy_Plan (400, 100, 100, 0) > 0, "energy planner positive for W=0.4c");
+   Check (Ufo_Energy_Plan (1_000, 100, 100, 0) > Ufo_Energy_Plan (400, 100, 100, 0), "energy planner grows with W");
+   Put_Line ("host smoke ok");
    end if;
 end Host_Smoke;

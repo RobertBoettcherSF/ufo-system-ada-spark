@@ -11,6 +11,7 @@ with Ufo_Kern.Recorder;
 with Ufo_Kern.Flight_Record;
 with Ufo_Kern.Music;
 with Ufo_Kern.Cockpit;
+with Ufo_Kern.Metric;
 
 package body Ufo_Host is
 
@@ -496,5 +497,50 @@ package body Ufo_Host is
       end loop;
       return I32 (Cockpit_DL.Count);
    end Ufo_Build_Cockpit;
+
+   function Ufo_Craft_Warp_Info (Slot, Field : I32) return I32 is
+   begin
+      if not Valid_Slot (Slot) then
+         return -1;
+      end if;
+      declare
+         C : Craft renames W.Slots (Slot_Index (Slot)).Ship;
+         K : constant I64 := Ufo_Kern.Metric.Field_K_Ppm (C.Warp_T, C.Warp_On);
+         W_Mc : constant I64 := Ufo_Kern.Metric.Apparent_W_Mc (C.Warp_T, C.Warp_On);
+      begin
+         case Field is
+            when 0  => return (if C.Warp_On then 1 else 0);
+            when 1  => return I32 (Transit_Mode'Pos (C.Transit));
+            when 2  => return I32 (C.Bubble_R);
+            when 3  => return I32 (C.Bubble_S);
+            when 4  => return I32 (C.Warp_T);
+            when 5  => return I32 (C.Hardening);
+            when 6  => return I32 (Ufo_Kern.Metric.Blueshift_Ppm (W_Mc));
+            when 7  => return I32 (Ufo_Kern.Metric.Refractive_Index_Ppm (K));
+            when 8  => return I32 (W_Mc);
+            when 9  => return I32 (Ufo_Kern.Metric.Stability_Margin (C.Bubble_R, C.Bubble_S, C.Warp_T, C.Warp_On));
+            when 10 => return I32 (Performance'Pos (C.Profile));
+            when 11 => return I32 ((C.Reactor * 100) / Ufo_Kern.Metric.Reactor_Max);
+            when others => return -1;
+         end case;
+      end;
+   end Ufo_Craft_Warp_Info;
+
+   function Ufo_Energy_Plan (W_Mc, R_Dm, S_Cm, Hardening : I32) return I32 is
+   begin
+      if W_Mc not in 0 .. 10_000
+        or else I64 (R_Dm) not in Bubble_Radius
+        or else I64 (S_Cm) not in Bubble_Wall
+        or else I64 (Hardening) not in Hardening_Level
+      then
+         return -1;
+      end if;
+      declare
+         Rate : constant I64 :=
+           Ufo_Kern.Metric.Energy_Rate_Per_Sec (I64 (W_Mc), I64 (R_Dm), I64 (S_Cm), I64 (Hardening));
+      begin
+         return (if Rate > I64 (I32'Last) then I32'Last else I32 (Rate));
+      end;
+   end Ufo_Energy_Plan;
 
 end Ufo_Host;

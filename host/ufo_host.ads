@@ -162,4 +162,10 @@ package Ufo_Host is
                                Event_Code, Event_Val : I32) return I32
      with Export, Convention => C, External_Name => "ufo_build_cockpit";
 
+   function Ufo_Craft_Warp_Info (Slot, Field : I32) return I32
+     with Export, Convention => C, External_Name => "ufo_craft_warp_info";
+
+   function Ufo_Energy_Plan (W_Mc, R_Dm, S_Cm, Hardening : I32) return I32
+     with Export, Convention => C, External_Name => "ufo_energy_plan";
+
 end Ufo_Host;
