@@ -109,3 +109,4 @@ for (const req of ["en-GB", "\"de\"", "\"es\"", "\"fr\"", "poncelet-report", "pr
 console.log("web page ok: stamp, 4 languages, F9 report, reduced motion, and embedded wasm verified");
 ' "$STAMP"
 fi
+node tests/web_ui_check.mjs

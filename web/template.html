@@ -332,6 +332,16 @@
   </div>
 </dialog>
 
+<dialog id="confirm-danger-dialog">
+  <h2 id="t-danger-title" style="margin-top:0;color:var(--bad)">Warning</h2>
+  <p id="t-danger-msg" style="margin:0.4rem 0 0.7rem;font-weight:600">You really want to do this? Craft may be destroyed</p>
+  <p id="t-danger-detail" style="margin:0 0 0.9rem;color:var(--muted);font-size:0.85rem"></p>
+  <div class="dialog-actions">
+    <button type="button" id="btn-danger-cancel">Cancel</button>
+    <button type="button" id="btn-danger-continue" style="border-color:var(--bad);color:var(--bad)">Continue</button>
+  </div>
+</dialog>
+
 <script>
 (() => {
   "use strict";
@@ -370,7 +380,11 @@
       dlMd: "Download Markdown",
       copyJson: "Copy JSON",
       copied: "Copied JSON to clipboard.",
-      pointerHint: "Click viewport for mouse look (Esc releases)"
+      pointerHint: "Click viewport for mouse look (Esc releases)",
+      dangerTitle: "Warning",
+      dangerConfirm: "You really want to do this? Craft may be destroyed",
+      dangerContinue: "Continue",
+      dangerCancel: "Cancel"
     },
     "de": {
       title: "UFO-Flugsim — Desktop-Cockpit",
@@ -402,7 +416,11 @@
       dlMd: "Markdown laden",
       copyJson: "JSON kopieren",
       copied: "JSON kopiert.",
-      pointerHint: "Klick ins Fenster fuer Maussteuerung (Esc loest)"
+      pointerHint: "Klick ins Fenster fuer Maussteuerung (Esc loest)",
+      dangerTitle: "Warnung",
+      dangerConfirm: "Willst du das wirklich tun? Das Fluggeraet kann zerstoert werden",
+      dangerContinue: "Fortfahren",
+      dangerCancel: "Abbrechen"
     },
     "es": {
       title: "Simulador OVNI — Cabina de escritorio",
@@ -434,7 +452,11 @@
       dlMd: "Descargar Markdown",
       copyJson: "Copiar JSON",
       copied: "JSON copiado.",
-      pointerHint: "Haz clic en la vista para mirar con raton (Esc libera)"
+      pointerHint: "Haz clic en la vista para mirar con raton (Esc libera)",
+      dangerTitle: "Advertencia",
+      dangerConfirm: "De verdad quieres hacer esto? La nave puede ser destruida",
+      dangerContinue: "Continuar",
+      dangerCancel: "Cancelar"
     },
     "fr": {
       title: "Simu OVNI — Cockpit bureau",
@@ -466,7 +488,11 @@
       dlMd: "Telecharger Markdown",
       copyJson: "Copier JSON",
       copied: "JSON copie.",
-      pointerHint: "Cliquez dans la vue pour la souris (Echap libere)"
+      pointerHint: "Cliquez dans la vue pour la souris (Echap libere)",
+      dangerTitle: "Avertissement",
+      dangerConfirm: "Voulez-vous vraiment faire cela ? Le vaisseau peut etre detruit",
+      dangerContinue: "Continuer",
+      dangerCancel: "Annuler"
     }
   };
 
@@ -492,7 +518,7 @@
         EVT_SPIN_OFF = 13, EVT_PAUSED = 14,
         EVT_WARP_ON = 15, EVT_WARP_OFF = 16, EVT_MODE_CHANGED = 17,
         EVT_INTERLOCK = 18, EVT_BUBBLE_COLLAPSE = 19, EVT_HEAT_DAMAGE = 20,
-        EVT_HARDENING = 21, EVT_PROFILE = 22;
+        EVT_HARDENING = 21, EVT_PROFILE = 22, EVT_RECORDER_FULL = 23;
 
   // Palette for Ada draw-list Color_Id (0 .. 11).
   const PALETTE = [
@@ -972,6 +998,11 @@
         lastEventVal = 0;
         playBlip(95, 0.25, 0.16);
         logAction("event", "Craft_Destroyed");
+      } else if (what === 4) {
+        lastEventCode = EVT_RECORDER_FULL;
+        lastEventVal = val;
+        playBlip(440, 0.14, 0.08);
+        logAction("event", "Recorder_Full samples=" + val);
       } else if (what === 5) {
         lastEventCode = EVT_BUBBLE_COLLAPSE;
         lastEventVal = val;
@@ -1245,6 +1276,10 @@
     document.getElementById("btn-dl-md").textContent = t.dlMd;
     document.getElementById("btn-copy-json").textContent = t.copyJson;
     document.getElementById("btn-close-dbg").textContent = t.close;
+    document.getElementById("t-danger-title").textContent = t.dangerTitle;
+    document.getElementById("t-danger-msg").textContent = t.dangerConfirm;
+    document.getElementById("btn-danger-continue").textContent = t.dangerContinue;
+    document.getElementById("btn-danger-cancel").textContent = t.dangerCancel;
     document.querySelectorAll("button[data-lang]").forEach((b) => {
       b.setAttribute("aria-pressed", b.dataset.lang === lang ? "true" : "false");
     });
@@ -1311,16 +1346,70 @@
   // Event Listeners (Keyboard, Mouse, Wheel, Toolbar)
   // =========================================================================
 
+  const HEAT_TOLERANCE = [10000, 40000, 100000, 250000];
+  let pendingDangerAction = null;
+
+  function assessWarpDanger(nextWarpOn, nextR, nextS, nextT, nextHard) {
+    if (!wasm) return "";
+    const posZ = joinI64Number(wasm.ufo_craft_pos_lo(1, 2), wasm.ufo_craft_pos_hi(1, 2));
+    const altM = Math.floor((posZ - wasm.ufo_craft_radius(1)) / 1000000);
+    const curHeat = wasm.ufo_craft_warp_info(1, 12);
+    const reactorPct = wasm.ufo_craft_warp_info(1, 11);
+    const tol = HEAT_TOLERANCE[nextHard] || 10000;
+    if (curHeat > tol) {
+      return "Hull heat (" + Math.round(curHeat / 1000) + "K) exceeds hardening level " + nextHard + " limit (" + Math.round(tol / 1000) + "K).";
+    }
+    if (nextWarpOn) {
+      const dens = altM <= 0 ? 1000000 : (altM >= 100000 ? 0 : Math.max(1, Math.floor((1225 * (100000 - altM)) / 100000)));
+      const wMc = Math.floor((nextT * nextT) / 100);
+      const heatIn = Math.floor((dens * wMc) / 1000);
+      const steadyHeat = heatIn > 200 ? (heatIn - 200) * 64 : 0;
+      if (steadyHeat > tol) {
+        return "Atmospheric heating (~" + Math.round(steadyHeat / 1000) + "K) exceeds hardening level " + nextHard + " limit (" + Math.round(tol / 1000) + "K).";
+      }
+      const margin = Math.floor((nextS * 1000) / (nextS + 50)) - Math.floor((nextT * nextR) / 250);
+      if (margin < 200) {
+        return "Warp bubble stability margin (" + margin + " permille) is below 200 and will collapse.";
+      }
+      const rateS = wasm.ufo_energy_plan(wMc, nextR, nextS, nextHard);
+      const reactorEst = reactorPct * 10000000;
+      if (rateS < 0 || Math.floor(rateS / 64) > reactorEst || (rateS > 640000 && reactorPct < 10)) {
+        return "Reactor energy is insufficient for this warp bubble and will collapse.";
+      }
+    }
+    return "";
+  }
+
+  function confirmIfDangerous(reason, onConfirm) {
+    if (!reason) {
+      onConfirm();
+      return;
+    }
+    if (document.pointerLockElement && document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+    pendingDangerAction = onConfirm;
+    document.getElementById("t-danger-detail").textContent = reason;
+    const dlg = document.getElementById("confirm-danger-dialog");
+    if (!dlg.open) dlg.showModal();
+    document.getElementById("btn-danger-cancel").focus();
+    logAction("warn", "Confirm prompt: " + reason);
+  }
+
   function toggleWarp() {
     if (!wasm) return;
     const warpOn = wasm.ufo_craft_warp_info(1, 0) === 1;
     const transit = wasm.ufo_craft_warp_info(1, 1);
     if (!warpOn) {
-      if (transit === 0) {
-        pushCmd(1, CMD_SELECT_MODE, 1, 0, 0, 0);
-      }
-      pushCmd(1, CMD_SET_WARP, 1, desiredR, desiredS, desiredT);
-      logAction("warp", "Enable R=" + desiredR + " s=" + desiredS + " T=" + desiredT);
+      const hard = wasm.ufo_craft_warp_info(1, 5);
+      const reason = assessWarpDanger(true, desiredR, desiredS, desiredT, hard);
+      confirmIfDangerous(reason, () => {
+        if (transit === 0) {
+          pushCmd(1, CMD_SELECT_MODE, 1, 0, 0, 0);
+        }
+        pushCmd(1, CMD_SET_WARP, 1, desiredR, desiredS, desiredT);
+        logAction("warp", "Enable R=" + desiredR + " s=" + desiredS + " T=" + desiredT);
+      });
     } else {
       pushCmd(1, CMD_SET_WARP, 0, desiredR, desiredS, 0);
       logAction("warp", "Disable");
@@ -1368,6 +1457,7 @@
   }
 
   window.addEventListener("keydown", (ev) => {
+    if (document.getElementById("confirm-danger-dialog").open) return;
     if (document.getElementById("debug-dialog").open && ev.key !== "Escape") return;
     ensureAudio();
     if (ev.key === "F9") {
@@ -1534,28 +1624,51 @@
     document.getElementById(id).addEventListener("input", updatePlannerView);
   }
   document.getElementById("btn-warp-apply").addEventListener("click", () => {
-    desiredR = Number(document.getElementById("rng-r").value);
-    desiredS = Number(document.getElementById("rng-s").value);
-    desiredT = Number(document.getElementById("rng-t").value);
+    const nextR = Number(document.getElementById("rng-r").value);
+    const nextS = Number(document.getElementById("rng-s").value);
+    const nextT = Number(document.getElementById("rng-t").value);
     const transit = Number(document.getElementById("sel-transit").value);
     const hard = Number(document.getElementById("sel-hard").value);
     const prof = Number(document.getElementById("sel-profile").value);
-    pushCmd(1, CMD_SELECT_MODE, transit, 0, 0, 0);
-    pushCmd(1, CMD_SET_HARDENING, hard, 0, 0, 0);
-    if (wasm.ufo_craft_warp_info(1, 10) !== prof) {
-      pushCmd(1, CMD_SET_PERFORMANCE, prof, 0, 0, 0);
-    }
-    if (wasm.ufo_craft_warp_info(1, 0) === 1 || transit !== 0) {
-      pushCmd(1, CMD_SET_WARP, transit === 0 ? 0 : 1, desiredR, desiredS, desiredT);
-    }
+    const nextWarpOn = transit !== 0;
+    const reason = assessWarpDanger(nextWarpOn, nextR, nextS, nextT, hard);
     document.getElementById("warp-dialog").close();
+    confirmIfDangerous(reason, () => {
+      desiredR = nextR;
+      desiredS = nextS;
+      desiredT = nextT;
+      pushCmd(1, CMD_SELECT_MODE, transit, 0, 0, 0);
+      pushCmd(1, CMD_SET_HARDENING, hard, 0, 0, 0);
+      if (wasm.ufo_craft_warp_info(1, 10) !== prof) {
+        pushCmd(1, CMD_SET_PERFORMANCE, prof, 0, 0, 0);
+      }
+      if (wasm.ufo_craft_warp_info(1, 0) === 1 || transit !== 0) {
+        pushCmd(1, CMD_SET_WARP, transit === 0 ? 0 : 1, desiredR, desiredS, desiredT);
+      }
+      logAction("warp", "Apply transit=" + transit + " hard=" + hard + " R=" + desiredR + " s=" + desiredS + " T=" + desiredT);
+    });
+  });
+  document.getElementById("btn-danger-continue").addEventListener("click", () => {
+    const fn = pendingDangerAction;
+    pendingDangerAction = null;
+    document.getElementById("confirm-danger-dialog").close();
+    if (fn) fn();
+  });
+  document.getElementById("btn-danger-cancel").addEventListener("click", () => {
+    pendingDangerAction = null;
+    document.getElementById("confirm-danger-dialog").close();
+    logAction("warn", "Cancelled dangerous action");
+  });
+  document.getElementById("confirm-danger-dialog").addEventListener("cancel", () => {
+    pendingDangerAction = null;
+    logAction("warn", "Cancelled dangerous action");
   });
   document.getElementById("btn-warp-toggle").addEventListener("click", () => {
     desiredR = Number(document.getElementById("rng-r").value);
     desiredS = Number(document.getElementById("rng-s").value);
     desiredT = Number(document.getElementById("rng-t").value);
-    toggleWarp();
     document.getElementById("warp-dialog").close();
+    toggleWarp();
   });
   document.getElementById("btn-warp-close").addEventListener("click", () => {
     document.getElementById("warp-dialog").close();

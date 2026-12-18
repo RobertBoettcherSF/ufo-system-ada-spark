@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-VER=${UFO_VERSION:-v0.6.0}
+VER=${UFO_VERSION:-v0.6.1}
 sh tools/build_wasm.sh
 
 WASM=obj/wasm/ufo_sim.wasm
