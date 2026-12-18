@@ -92,6 +92,14 @@ begin
    Check (Ufo_Craft_Vel_Lo (1, 0) = Ufo_Craft_Vel_Lo (1, 0)
           and then Ufo_Craft_Vel_Hi (1, 0) = Ufo_Craft_Vel_Hi (1, 0), "vel getter");
 
+   --  Verify M5 host ABI additions: music sequence, cockpit draw list, destination getters.
+   Check (Ufo_Music_Freq (0, 0) >= 220, "music freq valid");
+   Check (Ufo_Music_Freq (0, 0) = Ufo_Music_Freq (0, 0), "music freq deterministic");
+   Check (Ufo_Build_Cockpit (1, 60, 0, 0, 0) >= 100, "cockpit draw list count");
+   Check (Ufo_Build_Cockpit (9, 60, 0, 0, 0) = -1, "bad slot cockpit refused");
+   Check (Ufo_Craft_Has_Dest (1) = 0, "no destination initially");
+   Check (Ufo_Craft_Rates (1, 0) = Ufo_Craft_Rates (1, 0), "rates getter");
+
    if Failed then
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
    else

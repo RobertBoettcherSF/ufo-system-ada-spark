@@ -9,6 +9,8 @@ with Ufo_Kern.Sim; use Ufo_Kern.Sim;
 with Ufo_Kern.Save; use Ufo_Kern.Save;
 with Ufo_Kern.Recorder;
 with Ufo_Kern.Flight_Record;
+with Ufo_Kern.Music;
+with Ufo_Kern.Cockpit;
 
 package body Ufo_Host is
 
@@ -42,6 +44,7 @@ package body Ufo_Host is
    RHash_Valid  : Boolean := False;
    Cached_RHash : U64 := 0;
    IO_Buf       : Byte_Array (1 .. IO_Cap);
+   Cockpit_DL   : Ufo_Kern.Cockpit.Draw_List;
 
    procedure Invalidate_Hashes is
    begin
@@ -381,5 +384,117 @@ package body Ufo_Host is
          return I32 (Sz);
       end;
    end Ufo_Export_Record;
+
+   procedure Put_I32_LE (At_Idx : Positive; V : I32) is
+      use type Interfaces.Unsigned_32;
+      function To_U32 is new Ada.Unchecked_Conversion (I32, U32);
+      U : constant U32 := To_U32 (V);
+   begin
+      IO_Buf (At_Idx)     := Byte (U and 16#FF#);
+      IO_Buf (At_Idx + 1) := Byte ((U / 2**8) and 16#FF#);
+      IO_Buf (At_Idx + 2) := Byte ((U / 2**16) and 16#FF#);
+      IO_Buf (At_Idx + 3) := Byte ((U / 2**24) and 16#FF#);
+   end Put_I32_LE;
+
+   function Ufo_Craft_Has_Dest (Slot : I32) return I32 is
+   begin
+      if not Valid_Slot (Slot) then
+         return -1;
+      end if;
+      return (if W.Slots (Slot_Index (Slot)).Ship.Has_Destination then 1 else 0);
+   end Ufo_Craft_Has_Dest;
+
+   function Ufo_Craft_Dest_Lo (Slot, Axis : I32) return U32 is
+      P : Position_Vec;
+   begin
+      if not Valid_Slot (Slot) then
+         return 0;
+      end if;
+      P := W.Slots (Slot_Index (Slot)).Ship.Destination;
+      case Axis is
+         when 0 => return Lo_Of (To_U64 (P.X));
+         when 1 => return Lo_Of (To_U64 (P.Y));
+         when 2 => return Lo_Of (To_U64 (P.Z));
+         when others => return 0;
+      end case;
+   end Ufo_Craft_Dest_Lo;
+
+   function Ufo_Craft_Dest_Hi (Slot, Axis : I32) return U32 is
+      P : Position_Vec;
+   begin
+      if not Valid_Slot (Slot) then
+         return 0;
+      end if;
+      P := W.Slots (Slot_Index (Slot)).Ship.Destination;
+      case Axis is
+         when 0 => return Hi_Of (To_U64 (P.X));
+         when 1 => return Hi_Of (To_U64 (P.Y));
+         when 2 => return Hi_Of (To_U64 (P.Z));
+         when others => return 0;
+      end case;
+   end Ufo_Craft_Dest_Hi;
+
+   function Ufo_Craft_Dest_Kind (Slot : I32) return I32 is
+   begin
+      if not Valid_Slot (Slot) then
+         return -1;
+      end if;
+      return Destination_Kind'Pos (W.Slots (Slot_Index (Slot)).Ship.Dest_Kind);
+   end Ufo_Craft_Dest_Kind;
+
+   function Ufo_Craft_Rates (Slot, Axis : I32) return I32 is
+      R : Rate_Vec;
+   begin
+      if not Valid_Slot (Slot) then
+         return 0;
+      end if;
+      R := W.Slots (Slot_Index (Slot)).Ship.Rates;
+      case Axis is
+         when 0 => return I32 (R.X);
+         when 1 => return I32 (R.Y);
+         when 2 => return I32 (R.Z);
+         when others => return 0;
+      end case;
+   end Ufo_Craft_Rates;
+
+   function Ufo_Music_Freq (Beat_Lo, Beat_Hi : U32) return I32 is
+   begin
+      if not Initialized then
+         return -1;
+      end if;
+      return I32 (Ufo_Kern.Music.Beat_Freq_Hz (W.Seed, Join_U64 (Beat_Lo, Beat_Hi)));
+   end Ufo_Music_Freq;
+
+   function Ufo_Build_Cockpit (Slot, Throttle_Pct, Spin_On,
+                               Event_Code, Event_Val : I32) return I32 is
+      Pos : Positive := 1;
+   begin
+      if not Valid_Slot (Slot) then
+         return -1;
+      end if;
+      Ufo_Kern.Cockpit.Build_Cockpit
+        (W            => W,
+         Slot         => Slot_Index (Slot),
+         Throttle_Pct => I64 (Throttle_Pct),
+         Spin_On      => Spin_On /= 0,
+         Event_Code   => I64 (Event_Code),
+         Event_Val    => I64 (Event_Val),
+         List         => Cockpit_DL);
+      for I in 1 .. Cockpit_DL.Count loop
+         declare
+            Op : Ufo_Kern.Cockpit.Draw_Op renames Cockpit_DL.Ops (I);
+         begin
+            Put_I32_LE (Pos,      I32 (Op.Kind));
+            Put_I32_LE (Pos + 4,  I32 (Op.A));
+            Put_I32_LE (Pos + 8,  I32 (Op.B));
+            Put_I32_LE (Pos + 12, I32 (Op.C));
+            Put_I32_LE (Pos + 16, I32 (Op.D));
+            Put_I32_LE (Pos + 20, I32 (Op.E));
+            Put_I32_LE (Pos + 24, I32 (Op.F));
+            Pos := Pos + 28;
+         end;
+      end loop;
+      return I32 (Cockpit_DL.Count);
+   end Ufo_Build_Cockpit;
 
 end Ufo_Host;

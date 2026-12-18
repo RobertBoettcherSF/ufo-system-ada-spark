@@ -140,4 +140,26 @@ package Ufo_Host is
    function Ufo_Export_Record (Slot : I32) return I32
      with Export, Convention => C, External_Name => "ufo_export_record";
 
+   function Ufo_Craft_Has_Dest (Slot : I32) return I32
+     with Export, Convention => C, External_Name => "ufo_craft_has_dest";
+
+   function Ufo_Craft_Dest_Lo (Slot, Axis : I32) return U32
+     with Export, Convention => C, External_Name => "ufo_craft_dest_lo";
+
+   function Ufo_Craft_Dest_Hi (Slot, Axis : I32) return U32
+     with Export, Convention => C, External_Name => "ufo_craft_dest_hi";
+
+   function Ufo_Craft_Dest_Kind (Slot : I32) return I32
+     with Export, Convention => C, External_Name => "ufo_craft_dest_kind";
+
+   function Ufo_Craft_Rates (Slot, Axis : I32) return I32
+     with Export, Convention => C, External_Name => "ufo_craft_rates";
+
+   function Ufo_Music_Freq (Beat_Lo, Beat_Hi : U32) return I32
+     with Export, Convention => C, External_Name => "ufo_music_freq";
+
+   function Ufo_Build_Cockpit (Slot, Throttle_Pct, Spin_On,
+                               Event_Code, Event_Val : I32) return I32
+     with Export, Convention => C, External_Name => "ufo_build_cockpit";
+
 end Ufo_Host;

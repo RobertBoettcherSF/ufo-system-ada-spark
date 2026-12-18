@@ -27,8 +27,8 @@ You need GNAT 12 or newer (gnatmake). The reference compiler is GNAT 12.3.
 
 The script builds everything with contracts on. Every warning counts as an error, and the Ada runtime is linked statically. It then:
 
-- runs the 49 kernel tests and the native host ABI smoke test;
-- checks the 39 contracts against docs/kern-vertraege.md and the tests;
+- runs the 51 kernel tests and the native host ABI smoke test;
+- checks the 41 contracts against docs/kern-vertraege.md and the tests;
 - replays the script fixtures against golden hashes, including a save and load in the middle of a run;
 - checks the error messages of the runner, the README picture, and the documentation.
 

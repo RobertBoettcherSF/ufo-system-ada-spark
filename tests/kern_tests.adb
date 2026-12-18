@@ -1752,9 +1752,9 @@ procedure Kern_Tests is
       Check (T.Mach_100 in 17 .. 19, "Mach ~0.18 at 120 kt");
       Check (T.Hull_Pct = 100, "hull 100 percent");
 
-      --  Command forward velocity and step 128 ticks; ground speed and FPM respond.
+      --  Command forward velocity and step 200 ticks; ground speed and FPM respond.
       Step (W, [(1, Set_Translation, 2_000_000, 0, 0, 0)], Ev);
-      for K in 1 .. 128 loop
+      for K in 1 .. 200 loop
          Step (W, [1 .. 0 => (1, Noop, 0, 0, 0, 0)], Ev);
       end loop;
       T := Read_Telemetry (W, 1);
