@@ -10,7 +10,7 @@ command -v "$GM" >/dev/null 2>&1 || { echo "gnatmake not found: $GM" >&2; exit 1
 mkdir -p obj/native
 FLAGS="-gnat2022 -gnata -gnatwa -gnatwe -O1"
 build() { # build <main source> <output name>
-  "$GM" -q $FLAGS -D obj/native -Ibase -Ikern -Iapp -Itests "$1" -o "obj/native/$2" -bargs -static -largs -static
+  "$GM" -q $FLAGS -D obj/native -Ibase -Ikern -Ihost -Iapp -Itests "$1" -o "obj/native/$2" -bargs -static -largs -static
 }
 # Contract check tool (INV comments, contract document, tests; both directions).
 build tools/inv_check.adb inv_check
@@ -32,6 +32,8 @@ build tests/kern_tests.adb kern_tests
 ./obj/native/kern_tests > obj/native/kern.log 2>&1 || { cat obj/native/kern.log; echo "kern tests FAILED" >&2; exit 1; }
 tail -1 obj/native/kern.log
 echo "kern ok"
+build tests/host_smoke.adb host_smoke
+./obj/native/host_smoke
 ./obj/native/inv_check kern docs/kern-vertraege.md tests
 # Script runner: golden hashes (same on every compiler) and save/load in the middle of a run.
 build app/ufo_cli.adb ufo_cli

@@ -39,7 +39,7 @@ const KIND = {
 };
 
 const MODE_NAME = ["MANUAL", "AUTO", "FLIGHT_TEST"];
-const PHASE_NAME = ["IDLE", "CRUISE", "APPROACH", "LANDING", "LANDED"];
+const PHASE_NAME = ["IDLE", "CRUISE", "APPROACH", "ARRIVED", "LANDING", "LANDED"];
 
 function split64(v) {
   const u = BigInt.asUintN(64, BigInt(v));
