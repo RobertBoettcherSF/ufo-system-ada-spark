@@ -1981,6 +1981,117 @@ procedure Kern_Tests is
       end;
    end Test_M6_Witness_Extreme_And_Save_V3;
 
+   procedure Test_Inv_Flight_Test_Reaches_Orbit is
+      procedure Run_Profile (Seed : U64; Prof : Performance; Pre_Warp : Boolean; Tag : String) is
+         W                 : World := New_World (Seed, [1 => Human, others => Empty]);
+         E                 : Event_List;
+         Max_Alt_M         : I64 := 0;
+         Min_Hull          : I64 := 100;
+         Max_Hard          : I64 := 0;
+         Space_Ticks       : Natural := 0;
+         Saw_Orbital       : Boolean := False;
+         Heat_Dmg_Count    : Natural := 0;
+         Collapse_Count    : Natural := 0;
+         Top_Contact_Count : Natural := 0;
+         Full_Count        : Natural := 0;
+         Limit_Ticks       : constant Natural := Natural (16 * Record_Capacity + 200);
+      begin
+         if Prof /= Standard_Profile then
+            Step (W, [Cmd (1, Set_Performance, Performance'Pos (Prof))], E);
+         end if;
+         if Pre_Warp then
+            Step (W, [Cmd (1, Select_Mode, Transit_Mode'Pos (Atmospheric_Cruise)),
+                      Cmd (1, Set_Warp, 1, 100, 100, 200)], E);
+         end if;
+         Step (W, [Cmd (1, Toggle_Flight_Test)], E);
+         for T in 1 .. Limit_Ticks loop
+            Step (W, [], E);
+            for I in 1 .. E.Count loop
+               case E.Items (I).What is
+                  when Recorder_Full   => Full_Count := Full_Count + 1;
+                  when Heat_Damage     => Heat_Dmg_Count := Heat_Dmg_Count + 1;
+                  when Bubble_Collapse => Collapse_Count := Collapse_Count + 1;
+                  when Top_Contact     => Top_Contact_Count := Top_Contact_Count + 1;
+                  when others          => null;
+               end case;
+            end loop;
+            declare
+               C     : Craft renames W.Slots (1).Ship;
+               Alt_M : constant I64 := (C.Position.Z - C.Radius) / 1_000_000;
+            begin
+               if Alt_M > Max_Alt_M then
+                  Max_Alt_M := Alt_M;
+               end if;
+               if I64 (C.Hull) < Min_Hull then
+                  Min_Hull := I64 (C.Hull);
+               end if;
+               if I64 (C.Hardening) > Max_Hard then
+                  Max_Hard := I64 (C.Hardening);
+               end if;
+               if Alt_M >= 20_000 and then C.Transit = Orbital then
+                  Saw_Orbital := True;
+               end if;
+               if Alt_M > 100_000 and then C.Mode = Flight_Test then
+                  Space_Ticks := Space_Ticks + 1;
+               end if;
+            end;
+            exit when Full_Count > 0;
+         end loop;
+         Check (W.Slots (1).Ship.Test_Samples >= 2_048,
+                Tag & ": recorder capacity covers ascent and orbital flight (>= 2048 samples)");
+         Check (Full_Count = 1 and then W.Slots (1).Ship.Mode = Manual
+                and then W.Slots (1).Ship.Export_Ready,
+                Tag & ": test ends on Recorder_Full in Manual with export ready");
+         Check (Saw_Orbital, Tag & ": switches to Orbital mode from 20 km");
+         Check (Max_Alt_M > 100_000 and then Space_Ticks > 640,
+                Tag & ": reaches space (>100 km) and continues flying in space");
+         Check (Max_Hard >= 1, Tag & ": sets hardening during atmospheric passage");
+         Check (Min_Hull = 100 and then Heat_Dmg_Count = 0 and then Collapse_Count = 0
+                and then Top_Contact_Count = 0,
+                Tag & ": hull stays 100 with zero heat damage, collapse or top contact");
+      end Run_Profile;
+   begin
+      Start ("Inv_Flight_Test_Reaches_Orbit");
+      Run_Profile (2026, Standard_Profile, False, "standard");
+      Run_Profile (2027, Test_Profile, False, "test_profile");
+      Run_Profile (2028, Standard_Profile, True, "pre_warp");
+   end Test_Inv_Flight_Test_Reaches_Orbit;
+
+   procedure Test_Cockpit_Recorder_Full_Event is
+      use Ufo_Kern.Cockpit;
+      W       : constant World := New_World (2029, [1 => Human, others => Empty]);
+      DL_Nom  : Draw_List;
+      DL_On   : Draw_List;
+      DL_Full : Draw_List;
+      Same_N  : Boolean := True;
+      Same_On : Boolean := True;
+   begin
+      Start ("Cockpit_Recorder_Full_Event");
+      Build_Cockpit (W, 1, 50, False, 99, 0, DL_Nom);
+      Build_Cockpit (W, 1, 50, False, 4, 0, DL_On);
+      Build_Cockpit (W, 1, 50, False, 23, Record_Capacity, DL_Full);
+      Same_N := DL_Full.Count = DL_Nom.Count;
+      if Same_N then
+         for I in 1 .. DL_Full.Count loop
+            if DL_Full.Ops (I) /= DL_Nom.Ops (I) then
+               Same_N := False;
+               exit;
+            end if;
+         end loop;
+      end if;
+      Same_On := DL_Full.Count = DL_On.Count;
+      if Same_On then
+         for I in 1 .. DL_Full.Count loop
+            if DL_Full.Ops (I) /= DL_On.Ops (I) then
+               Same_On := False;
+               exit;
+            end if;
+         end loop;
+      end if;
+      Check (DL_Full.Count > 0 and then not Same_N and then not Same_On,
+             "event code 23 renders a distinct recorder-full label (not NOMINAL or FLIGHT TEST ACTIVE)");
+   end Test_Cockpit_Recorder_Full_Event;
+
 begin
    Test_Base_Ints;
    Test_Base_Hash;
@@ -2040,5 +2151,7 @@ begin
    Test_Inv_Heat_Rate_Not_Clamp;
    Test_Inv_Felt_Field_Gradient;
    Test_M6_Witness_Extreme_And_Save_V3;
+   Test_Inv_Flight_Test_Reaches_Orbit;
+   Test_Cockpit_Recorder_Full_Event;
    Finish;
 end Kern_Tests;
