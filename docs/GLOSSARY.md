@@ -56,3 +56,4 @@ Terms marked "planned" belong to later milestones (docs/PLAN-flight-sim.md) and 
 | Formation | Followers kept at fixed offsets in a leader's frame; the diamond option puts four craft at equal distances. | Ufo_Kern.Formation, Set_Formation |
 | Sensor effect | What one sensor (radar, infrared, optical) shows of a craft: normal, invisible, jammed or glitching; data only, read by later sensors. | Ufo_Kern.Crafts, Set_Sensor_Effect |
 | Computer profile | What a computer pilot does: Idle, Patrol (a loop of four waypoints) or Follow (keep a formation place). | Ufo_Kern.Worlds.AI_Profile |
+| Host ABI | Integer-only interface between the Ada kernel and a JS or native host (no game logic). | Ufo_Host |

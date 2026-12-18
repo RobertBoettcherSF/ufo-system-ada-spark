@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UFO Flight Sim — M4 WASM Verification</title>
+<style>
+  :root {
+    --bg: #0b1018;
+    --panel: #131b27;
+    --border: #253347;
+    --text: #e6eef8;
+    --muted: #93a4bc;
+    --ok: #2ecc71;
+    --bad: #e74c3c;
+    --accent: #4da3ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 1rem;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  h1 { margin: 0; font-size: 1.35rem; }
+  .stamp {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin-bottom: 1rem;
+  }
+  button {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  button:hover, button:focus-visible { border-color: var(--accent); outline: none; }
+  button[aria-pressed="true"] { border-color: var(--accent); background: #1c2c42; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+  }
+  .verdict {
+    font-size: 1.2rem;
+    font-weight: 700;
+    padding: 0.65rem 0.9rem;
+    border-radius: 6px;
+    display: inline-block;
+    margin-bottom: 0.75rem;
+  }
+  .verdict.ok { background: rgba(46, 204, 113, 0.16); color: var(--ok); border: 1px solid var(--ok); }
+  .verdict.bad { background: rgba(231, 76, 60, 0.16); color: var(--bad); border: 1px solid var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  th, td {
+    text-align: left;
+    padding: 0.45rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  th { color: var(--muted); font-family: inherit; }
+  .ok-text { color: var(--ok); }
+  .bad-text { color: var(--bad); }
+  .note { color: var(--muted); font-size: 0.88rem; }
+  .err-banner {
+    display: none;
+    background: rgba(231, 76, 60, 0.18);
+    border: 1px solid var(--bad);
+    color: #ffd5d0;
+    padding: 0.75rem;
+    border-radius: 6px;
+    margin-bottom: 1rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  dialog {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    max-width: 680px;
+    width: 92vw;
+    padding: 1rem;
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+  textarea, pre {
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.5rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.82rem;
+  }
+  pre { max-height: 240px; overflow: auto; white-space: pre-wrap; }
+  .dialog-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1 id="t-title">UFO Flight Sim — M4 WASM Check</h1>
+      <div class="stamp" id="build-stamp">__BUILD_STAMP__</div>
+    </div>
+    <div class="toolbar" style="margin-bottom:0">
+      <button type="button" data-lang="en-GB" aria-pressed="true">🇬🇧 EN</button>
+      <button type="button" data-lang="de" aria-pressed="false">🇩🇪 DE</button>
+      <button type="button" data-lang="es" aria-pressed="false">🇪🇸 ES</button>
+      <button type="button" data-lang="fr" aria-pressed="false">🇫🇷 FR</button>
+      <button type="button" id="btn-sound" aria-pressed="false">Sound off</button>
+      <button type="button" id="btn-debug">Debug (F9)</button>
+    </div>
+  </header>
+
+  <div id="err-banner" class="err-banner" role="alert"></div>
+
+  <section class="card">
+    <div id="verdict" class="verdict">Running...</div>
+    <p id="t-subtitle" class="note">Fixed flight run in WebAssembly compared against native GNAT 12.3 / 14 hashes. No cockpit yet (M5).</p>
+    <div class="toolbar">
+      <button type="button" id="btn-rerun">Re-run fixed flight</button>
+      <button type="button" id="btn-all">Run all 4 golden runs</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th id="th-run">Run</th>
+          <th id="th-tick">Tick</th>
+          <th id="th-native">Native hash</th>
+          <th id="th-wasm">WASM hash</th>
+          <th id="th-status">Status</th>
+        </tr>
+      </thead>
+      <tbody id="results-body"></tbody>
+    </table>
+    <p id="meta-line" class="note"></p>
+  </section>
+</main>
+
+<dialog id="debug-dialog">
+  <h2 id="t-dbg-title" style="margin-top:0">Debug Report (F9)</h2>
+  <label for="expected-input" id="t-dbg-expected" style="display:block;margin-bottom:0.35rem">What did you expect? (required for manual report)</label>
+  <textarea id="expected-input" rows="2"></textarea>
+  <p id="dbg-warn" class="bad-text" style="display:none;margin:0.4rem 0"></p>
+  <pre id="report-preview"></pre>
+  <div class="dialog-actions">
+    <button type="button" id="btn-dl-json">Download JSON</button>
+    <button type="button" id="btn-dl-md">Download Markdown</button>
+    <button type="button" id="btn-copy-json">Copy JSON</button>
+    <button type="button" id="btn-close-dbg">Close</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+
+  const BUILD_STAMP = "__BUILD_STAMP__";
+  const WASM_BASE64 = "__WASM_BASE64__";
+
+  const I18N = {
+    "en-GB": {
+      title: "UFO Flight Sim — M4 WASM Check",
+      subtitle: "Fixed flight run in WebAssembly compared against native GNAT 12.3 / 14 hashes. No cockpit yet (M5).",
+      match: "Hashes match",
+      mismatch: "Hash mismatch",
+      running: "Running...",
+      soundOff: "Sound off",
+      soundOn: "Sound on",
+      debug: "Debug (F9)",
+      rerun: "Re-run fixed flight",
+      runAll: "Run all 4 golden runs",
+      thRun: "Run",
+      thTick: "Tick",
+      thNative: "Native hash",
+      thWasm: "WASM hash",
+      thStatus: "Status",
+      ok: "MATCH",
+      fail: "DIFF",
+      dbgTitle: "Debug Report (F9)",
+      dbgExpected: "What did you expect? (required for manual report)",
+      dbgNeedExpected: "Please enter what you expected before exporting.",
+      dlJson: "Download JSON",
+      dlMd: "Download Markdown",
+      copyJson: "Copy JSON",
+      close: "Close",
+      copied: "Copied",
+    },
+    "de": {
+      title: "UFO-Flugsim — M4 WASM-Prüfung",
+      subtitle: "Fester Fluglauf in WebAssembly, verglichen mit den nativen Hashes (GNAT 12.3 / 14). Noch kein Cockpit (M5).",
+      match: "Hashes gleich",
+      mismatch: "Hashes verschieden",
+      running: "Läuft...",
+      soundOff: "Ton aus",
+      soundOn: "Ton an",
+      debug: "Debug (F9)",
+      rerun: "Festen Flug wiederholen",
+      runAll: "Alle 4 goldenen Läufe prüfen",
+      thRun: "Lauf",
+      thTick: "Tick",
+      thNative: "Nativer Hash",
+      thWasm: "WASM-Hash",
+      thStatus: "Status",
+      ok: "GLEICH",
+      fail: "ABWEICHUNG",
+      dbgTitle: "Debug-Bericht (F9)",
+      dbgExpected: "Was hast du erwartet? (Pflichtfeld für manuellen Bericht)",
+      dbgNeedExpected: "Bitte kurz eintragen, was du erwartet hast.",
+      dlJson: "JSON speichern",
+      dlMd: "Markdown speichern",
+      copyJson: "JSON kopieren",
+      close: "Schließen",
+      copied: "Kopiert",
+    },
+    "es": {
+      title: "Simulador OVNI — Verificación WASM M4",
+      subtitle: "Vuelo fijo en WebAssembly comparado con los hashes nativos (GNAT 12.3 / 14). Sin cabina todavía (M5).",
+      match: "Hashes iguales",
+      mismatch: "Hashes distintos",
+      running: "Ejecutando...",
+      soundOff: "Sonido apagado",
+      soundOn: "Sonido activado",
+      debug: "Debug (F9)",
+      rerun: "Repetir vuelo fijo",
+      runAll: "Ejecutar las 4 pruebas",
+      thRun: "Prueba",
+      thTick: "Tick",
+      thNative: "Hash nativo",
+      thWasm: "Hash WASM",
+      thStatus: "Estado",
+      ok: "IGUAL",
+      fail: "DISTINTO",
+      dbgTitle: "Informe Debug (F9)",
+      dbgExpected: "¿Qué esperabas? (obligatorio para informe manual)",
+      dbgNeedExpected: "Escribe qué esperabas antes de exportar.",
+      dlJson: "Descargar JSON",
+      dlMd: "Descargar Markdown",
+      copyJson: "Copiar JSON",
+      close: "Cerrar",
+      copied: "Copiado",
+    },
+    "fr": {
+      title: "Simulateur OVNI — Vérification WASM M4",
+      subtitle: "Vol fixe en WebAssembly comparé aux empreintes natives (GNAT 12.3 / 14). Pas encore de cockpit (M5).",
+      match: "Empreintes identiques",
+      mismatch: "Empreintes différentes",
+      running: "En cours...",
+      soundOff: "Son coupé",
+      soundOn: "Son activé",
+      debug: "Debug (F9)",
+      rerun: "Relancer le vol fixe",
+      runAll: "Lancer les 4 vols de référence",
+      thRun: "Vol",
+      thTick: "Tick",
+      thNative: "Empreinte native",
+      thWasm: "Empreinte WASM",
+      thStatus: "État",
+      ok: "IDENTIQUE",
+      fail: "DIFFÉRENT",
+      dbgTitle: "Rapport Debug (F9)",
+      dbgExpected: "Qu'attendiez-vous ? (obligatoire pour un rapport manuel)",
+      dbgNeedExpected: "Indiquez ce que vous attendiez avant d'exporter.",
+      dlJson: "Télécharger JSON",
+      dlMd: "Télécharger Markdown",
+      copyJson: "Copier JSON",
+      close: "Fermer",
+      copied: "Copié",
+    },
+  };
+
+  let lang = "en-GB";
+  let soundOff = false;
+  let audioCtx = null;
+  let paused = false;
+  let wasmEx = null;
+  let wasmBytesLen = 0;
+  let lastRows = [];
+  let lastHash = "";
+  const actionLog = [];
+  const eventItems = [];
+  let droppedEvents = 0;
+  const errors = [];
+  const MAX_LOG = 200;
+
+  function logAction(name, detail) {
+    actionLog.push({ at: new Date().toISOString(), action: name, detail: detail || null });
+    if (actionLog.length > MAX_LOG) actionLog.shift();
+  }
+
+  function recordEvent(ev) {
+    if (eventItems.length >= MAX_LOG) {
+      droppedEvents++;
+      eventItems.shift();
+    }
+    eventItems.push(ev);
+  }
+
+  function playBlip(ok) {
+    if (soundOff) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = ok ? 520 : 220;
+      gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.08);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.09);
+    } catch (_) {
+      // AudioContext may be blocked before user gesture.
+    }
+  }
+
+  function split64(v) {
+    const u = BigInt.asUintN(64, BigInt(v));
+    return [Number(u & 0xffffffffn) | 0, Number((u >> 32n) & 0xffffffffn) | 0];
+  }
+
+  function joinU64(lo, hi) {
+    return (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0);
+  }
+
+  function hex16(u64) {
+    return u64.toString(16).padStart(16, "0");
+  }
+
+  function decodeBase64(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function readCString(mem, ptr) {
+    if (!mem || !ptr) return "";
+    const u8 = new Uint8Array(mem.buffer);
+    let end = ptr;
+    while (end < u8.length && u8[end] !== 0 && end - ptr < 512) end++;
+    return new TextDecoder("utf-8").decode(u8.subarray(ptr, end));
+  }
+
+  function showError(msg) {
+    const el = document.getElementById("err-banner");
+    el.style.display = "block";
+    el.textContent = msg;
+  }
+
+  const GOLDEN = {
+    flight: {
+      seed: 42n,
+      slots: [1, 1, 0, 1, 0, 2],
+      cmds: [
+        [0, 1, 1, 50000, 0, 1000, 0],
+        [0, 2, 2, 0, 0, 30000, 0],
+        [5, 1, 2, 1000, 2000, 3000, 0],
+        [9, 3, 1, 5, 5, 5, 0],
+        [20, 1, 7, 0, 0, 0, 0],
+        [40, 2, 4, 2, 0, 0, 0],
+        [60, 1, 7, 0, 0, 0, 0],
+        [61, 1, 5, 1000000, 2000000, 0, 1],
+        [62, 1, 6, 0, 0, 0, 0],
+        [63, 1, 1, 1, 1, 1, 0],
+        [100, 1, 6, 0, 0, 0, 0],
+        [101, 1, 1, -70000, 20000, 0, 0],
+        [150, 4, 7, 0, 0, 0, 0],
+        [151, 2, 4, 1, 0, 0, 0],
+        [152, 2, 1, 0, 9000, 0, 0],
+        [200, 4, 7, 0, 0, 0, 0],
+        [250, 1, 3, 0, 0, 0, 0],
+        [260, 9, 0, 0, 0, 0, 0],
+      ],
+      checks: [
+        [150, "ec505b2f976fe2e5"],
+        [300, "a698c6b0f84a4028"],
+      ],
+    },
+    autoland: {
+      seed: 7n,
+      slots: [1, 0, 0, 0, 0, 0],
+      cmds: [
+        [0, 1, 5, 800000000, -300000000, 0, 1],
+        [0, 1, 6, 0, 0, 0, 0],
+      ],
+      checks: [
+        [2000, "79f11cd9248a9ef2"],
+        [6000, "7e8dcf4a275099f8"],
+      ],
+    },
+    flighttest: {
+      seed: 2026n,
+      slots: [1, 1, 0, 0, 0, 0],
+      cmds: [
+        [0, 1, 8, 1, 0, 0, 0],
+        [1, 1, 7, 0, 0, 0, 0],
+        [30, 2, 7, 0, 0, 0, 0],
+        [2800, 2, 7, 0, 0, 0, 0],
+      ],
+      checks: [
+        [1500, "d9ec17264b77e4cf"],
+        [3000, "af4db8bfea557a23"],
+      ],
+    },
+    formation: {
+      seed: 11n,
+      slots: [1, 1, 1, 2, 2, 0],
+      cmds: [
+        [0, 2, 10, 1, 2, 0, 60000000],
+        [0, 3, 10, 1, 3, 0, 60000000],
+        [0, 4, 10, 1, 4, 0, 60000000],
+        [0, 4, 11, 2, 0, 0, 0],
+        [0, 5, 11, 1, 0, 0, 0],
+        [1, 1, 5, 30000000000, 5000000000, 900000000, 0],
+        [1, 1, 6, 0, 0, 0, 0],
+        [1, 2, 6, 0, 0, 0, 0],
+        [1, 3, 6, 0, 0, 0, 0],
+        [10, 1, 12, 1, 20000000000, 0, 0],
+        [20, 2, 13, 1, 1, 0, 0],
+        [30, 5, 13, 0, 2, 0, 0],
+      ],
+      checks: [
+        [1000, "79a9c76e9b2c1b56"],
+        [2500, "d938a22fa4387cd4"],
+      ],
+    },
+  };
+
+  function runScenario(name) {
+    const sc = GOLDEN[name];
+    const [slo, shi] = split64(sc.seed);
+    const rc = wasmEx.ufo_init(slo, shi, ...sc.slots);
+    if (rc !== 0) throw new Error("ufo_init failed: " + rc);
+    const byTick = new Map();
+    for (const c of sc.cmds) {
+      if (!byTick.has(c[0])) byTick.set(c[0], []);
+      byTick.get(c[0]).push(c);
+    }
+    const rows = [];
+    let t = 0;
+    for (const [target, expected] of sc.checks) {
+      while (t < target) {
+        const list = byTick.get(t);
+        if (list) {
+          for (const c of list) {
+            const p1 = split64(c[3]);
+            const p2 = split64(c[4]);
+            const p3 = split64(c[5]);
+            const p4 = split64(c[6]);
+            wasmEx.ufo_push_cmd(c[1], c[2], p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1]);
+          }
+        }
+        wasmEx.ufo_tick(1);
+        const ec = wasmEx.ufo_event_count();
+        for (let i = 0; i < ec; i++) {
+          recordEvent({
+            run: name,
+            tick: t + 1,
+            slot: wasmEx.ufo_event_slot(i),
+            what: wasmEx.ufo_event_what(i),
+            kind: wasmEx.ufo_event_kind(i),
+            reason: wasmEx.ufo_event_reason(i),
+          });
+        }
+        t++;
+      }
+      const actual = hex16(joinU64(wasmEx.ufo_hash_lo(), wasmEx.ufo_hash_hi()));
+      lastHash = actual;
+      rows.push({ run: name, tick: target, expected, actual, ok: actual === expected });
+    }
+    return rows;
+  }
+
+  function render() {
+    const tr = I18N[lang];
+    document.documentElement.lang = lang;
+    document.getElementById("t-title").textContent = tr.title;
+    document.getElementById("t-subtitle").textContent = tr.subtitle;
+    document.getElementById("btn-sound").textContent = soundOff ? tr.soundOn : tr.soundOff;
+    document.getElementById("btn-sound").setAttribute("aria-pressed", String(soundOff));
+    document.getElementById("btn-debug").textContent = tr.debug;
+    document.getElementById("btn-rerun").textContent = tr.rerun;
+    document.getElementById("btn-all").textContent = tr.runAll;
+    document.getElementById("th-run").textContent = tr.thRun;
+    document.getElementById("th-tick").textContent = tr.thTick;
+    document.getElementById("th-native").textContent = tr.thNative;
+    document.getElementById("th-wasm").textContent = tr.thWasm;
+    document.getElementById("th-status").textContent = tr.thStatus;
+    document.getElementById("t-dbg-title").textContent = tr.dbgTitle;
+    document.getElementById("t-dbg-expected").textContent = tr.dbgExpected;
+    document.getElementById("btn-dl-json").textContent = tr.dlJson;
+    document.getElementById("btn-dl-md").textContent = tr.dlMd;
+    document.getElementById("btn-copy-json").textContent = tr.copyJson;
+    document.getElementById("btn-close-dbg").textContent = tr.close;
+
+    for (const b of document.querySelectorAll("button[data-lang]")) {
+      b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+    }
+
+    const tbody = document.getElementById("results-body");
+    tbody.innerHTML = "";
+    const allOk = lastRows.length > 0 && lastRows.every((r) => r.ok);
+    const v = document.getElementById("verdict");
+    if (lastRows.length === 0) {
+      v.className = "verdict";
+      v.textContent = tr.running;
+    } else {
+      v.className = "verdict " + (allOk ? "ok" : "bad");
+      v.textContent = allOk ? tr.match : tr.mismatch;
+    }
+    for (const r of lastRows) {
+      const trEl = document.createElement("tr");
+      trEl.innerHTML =
+        "<td>" + r.run + "</td>" +
+        "<td>" + r.tick + "</td>" +
+        "<td>" + r.expected + "</td>" +
+        "<td>" + r.actual + "</td>" +
+        "<td class=\"" + (r.ok ? "ok-text" : "bad-text") + "\">" + (r.ok ? tr.ok : tr.fail) + "</td>";
+      tbody.appendChild(trEl);
+    }
+    if (wasmEx) {
+      document.getElementById("meta-line").textContent =
+        "ABI v" + wasmEx.ufo_abi_version() + " | WASM " + wasmBytesLen + " bytes | " + BUILD_STAMP;
+    }
+  }
+
+  function buildReport(expectedText) {
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return {
+      schema: "poncelet-report",
+      schema_version: 1,
+      stamp: BUILD_STAMP,
+      seeds: {
+        world: "42",
+        runs: { flight: "42", autoland: "7", flighttest: "2026", formation: "11" },
+      },
+      test_key: "ufo-m4-" + (lastRows.length > 2 ? "all4" : "flight"),
+      expected: expectedText || "",
+      action_log: actionLog.slice(),
+      state_hash: lastHash,
+      events: {
+        items: eventItems.slice(),
+        dropped: droppedEvents,
+      },
+      errors: errors.slice(),
+      environment: {
+        userAgent: navigator.userAgent,
+        language: lang,
+        viewport: window.innerWidth + "x" + window.innerHeight,
+        reducedMotion: Boolean(reduced),
+        soundOff,
+        wasmBytes: wasmBytesLen,
+        abiVersion: wasmEx ? wasmEx.ufo_abi_version() : null,
+      },
+      custom: {
+        milestone: "M4",
+        allMatched: lastRows.length > 0 && lastRows.every((r) => r.ok),
+        goldenChecks: lastRows,
+      },
+    };
+  }
+
+  function reportToMarkdown(rep) {
+    const lines = [
+      "# UFO Flight Sim Debug Report",
+      "",
+      "- Schema: " + rep.schema + " v" + rep.schema_version,
+      "- BUILD: " + rep.stamp,
+      "- TEST KEY: " + rep.test_key,
+      "- State hash: " + rep.state_hash,
+      "- Expected: " + rep.expected,
+      "- Errors: " + rep.errors.length,
+      "- Events: " + rep.events.items.length + " (dropped: " + rep.events.dropped + ")",
+      "",
+      "## Golden Checks",
+    ];
+    for (const r of rep.custom.goldenChecks) {
+      lines.push("- " + r.run + " @ tick " + r.tick + ": native=" + r.expected + " wasm=" + r.actual + " (" + (r.ok ? "MATCH" : "DIFF") + ")");
+    }
+    return lines.join("\n") + "\n";
+  }
+
+  function downloadText(filename, text, mime) {
+    const blob = new Blob([text], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function openDebug() {
+    paused = true;
+    logAction("open_debug");
+    document.getElementById("dbg-warn").style.display = "none";
+    const dlg = document.getElementById("debug-dialog");
+    const exp = document.getElementById("expected-input").value.trim();
+    document.getElementById("report-preview").textContent = JSON.stringify(buildReport(exp), null, 2);
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function runFixed(names, withSound) {
+    if (!wasmEx || paused) return;
+    logAction("run", names.join(","));
+    const rows = [];
+    for (const n of names) rows.push(...runScenario(n));
+    lastRows = rows;
+    render();
+    if (withSound) playBlip(rows.every((r) => r.ok));
+  }
+
+  document.querySelectorAll("button[data-lang]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      lang = btn.dataset.lang;
+      logAction("lang", lang);
+      render();
+      playBlip(true);
+    });
+  });
+
+  document.getElementById("btn-sound").addEventListener("click", () => {
+    soundOff = !soundOff;
+    logAction("sound_toggle", soundOff ? "off" : "on");
+    render();
+    if (!soundOff) playBlip(true);
+  });
+
+  document.getElementById("btn-debug").addEventListener("click", openDebug);
+  document.getElementById("btn-rerun").addEventListener("click", () => runFixed(["flight"], true));
+  document.getElementById("btn-all").addEventListener("click", () => runFixed(["flight", "autoland", "flighttest", "formation"], true));
+
+  document.getElementById("expected-input").addEventListener("input", () => {
+    const exp = document.getElementById("expected-input").value.trim();
+    document.getElementById("report-preview").textContent = JSON.stringify(buildReport(exp), null, 2);
+  });
+
+  function requireExpected() {
+    const exp = document.getElementById("expected-input").value.trim();
+    const warn = document.getElementById("dbg-warn");
+    if (!exp) {
+      warn.textContent = I18N[lang].dbgNeedExpected;
+      warn.style.display = "block";
+      return null;
+    }
+    warn.style.display = "none";
+    return exp;
+  }
+
+  document.getElementById("btn-dl-json").addEventListener("click", () => {
+    const exp = requireExpected();
+    if (exp === null) return;
+    const rep = buildReport(exp);
+    downloadText("ufo-report.json", JSON.stringify(rep, null, 2), "application/json");
+    logAction("download_json");
+  });
+
+  document.getElementById("btn-dl-md").addEventListener("click", () => {
+    const exp = requireExpected();
+    if (exp === null) return;
+    const rep = buildReport(exp);
+    downloadText("ufo-report.md", reportToMarkdown(rep), "text/markdown");
+    logAction("download_md");
+  });
+
+  document.getElementById("btn-copy-json").addEventListener("click", async () => {
+    const exp = requireExpected();
+    if (exp === null) return;
+    const rep = buildReport(exp);
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(rep, null, 2));
+      document.getElementById("btn-copy-json").textContent = I18N[lang].copied;
+      setTimeout(() => render(), 1200);
+    } catch (_) {
+      downloadText("ufo-report.json", JSON.stringify(rep, null, 2), "application/json");
+    }
+    logAction("copy_json");
+  });
+
+  document.getElementById("btn-close-dbg").addEventListener("click", () => {
+    document.getElementById("debug-dialog").close();
+    paused = false;
+  });
+
+  document.getElementById("debug-dialog").addEventListener("close", () => {
+    paused = false;
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "F9") {
+      e.preventDefault();
+      openDebug();
+    }
+  });
+
+  window.addEventListener("error", (e) => {
+    errors.push({ message: String(e.message), file: e.filename || "", line: e.lineno || 0, at: new Date().toISOString() });
+    showError("JS error: " + e.message);
+  });
+
+  async function boot() {
+    logAction("launch", BUILD_STAMP);
+    render();
+    try {
+      const bytes = decodeBase64(WASM_BASE64);
+      wasmBytesLen = bytes.length;
+      let mem = null;
+      const { instance } = await WebAssembly.instantiate(bytes, {
+        env: {
+          ufo_js_trap(msgPtr, line) {
+            const file = readCString(mem, msgPtr);
+            errors.push({ message: "last-chance trap", file, line, at: new Date().toISOString() });
+            showError("WASM last-chance trap: " + file + ":" + line);
+            throw new Error("WASM trap: " + file + ":" + line);
+          },
+        },
+      });
+      wasmEx = instance.exports;
+      mem = wasmEx.memory;
+      runFixed(["flight"], false);
+    } catch (err) {
+      errors.push({ message: String(err), file: "", line: 0, at: new Date().toISOString() });
+      showError(String(err));
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

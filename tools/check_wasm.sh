@@ -50,3 +50,28 @@ cmp -s obj/wasm/cli/flighttest-1.uftr obj/wasm/cli/flighttest-split-1.uftr || {
   exit 1
 }
 echo "wasm hashes ok: 4 golden runs + split twins + flight record match native byte for byte"
+
+# Verify single-file web/index.html and sibling web/version.txt if built.
+if [ -f web/index.html ] || [ -f web/version.txt ]; then
+  [ -f web/index.html ] && [ -f web/version.txt ] || {
+    echo "wasm check failed: web/index.html and web/version.txt must exist together" >&2
+    exit 1
+  }
+  STAMP=$(head -1 web/version.txt)
+  [ -n "$STAMP" ] || { echo "wasm check failed: web/version.txt is empty" >&2; exit 1; }
+  node -e '
+const fs = require("fs");
+const html = fs.readFileSync("web/index.html", "utf8");
+const stamp = process.argv[1];
+const wasm = fs.readFileSync("obj/wasm/ufo_sim.wasm");
+if (!html.includes(stamp)) { console.error("stamp mismatch in web/index.html"); process.exit(1); }
+const m = html.match(/const WASM_BASE64 = "([A-Za-z0-9+/=]+)";/);
+if (!m) { console.error("WASM_BASE64 not found in web/index.html"); process.exit(1); }
+const embedded = Buffer.from(m[1], "base64");
+if (!embedded.equals(wasm)) { console.error("embedded wasm differs from obj/wasm/ufo_sim.wasm"); process.exit(1); }
+for (const req of ["en-GB", "\"de\"", "\"es\"", "\"fr\"", "poncelet-report", "prefers-reduced-motion", "ufo_js_trap"]) {
+  if (!html.includes(req)) { console.error("missing required marker in web/index.html: " + req); process.exit(1); }
+}
+console.log("web page ok: stamp, 4 languages, F9 report, reduced motion, and embedded wasm verified");
+' "$STAMP"
+fi
